@@ -920,7 +920,7 @@ export function renderMiniAppHtml(): string {
 
       <label class="field-label" for="splitTotalInput">Total amount (ETB)</label>
       <div class="input-box lg">
-        <input id="splitTotalInput" type="number" step="0.01" min="0.01" inputmode="decimal" placeholder="1800" />
+        <input id="splitTotalInput" type="number" step="0.01" min="0.01" inputmode="decimal" placeholder="0" />
         <span class="unit-tag">ETB</span>
       </div>
 
@@ -998,10 +998,22 @@ export function renderMiniAppHtml(): string {
         <input id="offsetAmountInput" type="number" step="0.01" min="0.01" inputmode="decimal" placeholder="250" />
         <span class="unit-tag">ETB</span>
       </div>
+      <div id="offsetAmountChips" class="chip-row" style="margin-top:8px;">
+        <button class="chip" type="button" data-amount="50">50</button>
+        <button class="chip" type="button" data-amount="100">100</button>
+        <button class="chip" type="button" data-amount="200">200</button>
+        <button class="chip" type="button" data-amount="500">500</button>
+      </div>
 
       <label class="field-label" for="offsetNoteInput">Note</label>
       <div class="input-box">
         <input id="offsetNoteInput" type="text" placeholder="Coffee, lunch, taxi..." />
+      </div>
+      <div id="offsetTagChips" class="chip-row" style="margin-top:8px;">
+        <button class="chip" type="button" data-tag="Cafe" data-note="Coffee">Coffee</button>
+        <button class="chip" type="button" data-tag="Snack" data-note="Lunch">Lunch</button>
+        <button class="chip" type="button" data-tag="Ride" data-note="Ride">Ride</button>
+        <button class="chip" type="button" data-tag="Loan" data-note="Loan">Loan</button>
       </div>
 
       <div id="offsetStatus" class="msg-status"></div>
@@ -1099,10 +1111,10 @@ export function renderMiniAppHtml(): string {
         recentEntries: [],
         activeFriend: null,
         split: {
-          total: 1800,
+          total: 0,
           note: '',
           payer: { target: 'self' },
-          participants: [{ target: 'self', name: 'You (Payer)', amount: 1800 }],
+          participants: [{ target: 'self', name: 'You (Payer)', amount: 0 }],
           mode: 'equal',
           allowRemainder: false,
           groupTxId: makeUuid(),
@@ -1491,6 +1503,44 @@ export function renderMiniAppHtml(): string {
             right.appendChild(eAmt);
             right.appendChild(bal);
 
+            const rm = document.createElement('button');
+            rm.type = 'button';
+            rm.className = 'chip';
+            rm.style.marginTop = '6px';
+            rm.textContent = 'Remove';
+            let armTimer = null;
+            rm.addEventListener('click', async () => {
+              if (!rm.dataset.armed) {
+                rm.dataset.armed = '1';
+                rm.textContent = 'Tap again to remove';
+                haptic('impact', 'light');
+                armTimer = setTimeout(() => {
+                  delete rm.dataset.armed;
+                  rm.textContent = 'Remove';
+                }, 3500);
+                return;
+              }
+              clearTimeout(armTimer);
+              rm.disabled = true;
+              rm.textContent = 'Removing...';
+              try {
+                await apiFetch('/api/entries/' + e.id + '/cancel', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ friend_id: detail.friend_id }),
+                });
+                haptic('notice', 'success');
+                await loadSummary();
+                await openFriendDetail(detail.friend_id);
+              } catch (err) {
+                haptic('notice', 'error');
+                delete rm.dataset.armed;
+                rm.disabled = false;
+                rm.textContent = err.message || 'Could not remove';
+              }
+            });
+            right.appendChild(rm);
+
             card.appendChild(left);
             card.appendChild(right);
             list.appendChild(card);
@@ -1583,8 +1633,10 @@ export function renderMiniAppHtml(): string {
         state.offset = {
           sign: sign || 1,
           friendId: presetFriendId,
+          tag: undefined,
           clientRequestId: makeUuid(),
         };
+        document.querySelectorAll('#offsetAmountChips .chip, #offsetTagChips .chip').forEach((c) => c.classList.remove('active'));
         document.getElementById('offsetFriendInput').value = presetFriendName || '';
         document.getElementById('offsetAmountInput').value = '';
         document.getElementById('offsetNoteInput').value = '';
@@ -1623,6 +1675,37 @@ export function renderMiniAppHtml(): string {
         haptic('impact', 'light');
       });
 
+      document.querySelectorAll('#offsetAmountChips .chip').forEach((chip) => {
+        chip.addEventListener('click', () => {
+          document.getElementById('offsetAmountInput').value = chip.dataset.amount;
+          document.querySelectorAll('#offsetAmountChips .chip').forEach((c) => c.classList.toggle('active', c === chip));
+          haptic('impact', 'light');
+        });
+      });
+      document.getElementById('offsetAmountInput').addEventListener('input', () => {
+        const v = document.getElementById('offsetAmountInput').value;
+        document.querySelectorAll('#offsetAmountChips .chip').forEach((c) => c.classList.toggle('active', c.dataset.amount === v));
+      });
+      document.querySelectorAll('#offsetTagChips .chip').forEach((chip) => {
+        chip.addEventListener('click', () => {
+          const noteInput = document.getElementById('offsetNoteInput');
+          const wasActive = chip.classList.contains('active');
+          const prev = document.querySelector('#offsetTagChips .chip.active');
+          // Only overwrite the note if it is empty or was filled by a previous chip.
+          const noteIsChipText = !noteInput.value.trim() || (prev && noteInput.value === prev.dataset.note);
+          document.querySelectorAll('#offsetTagChips .chip').forEach((c) => c.classList.remove('active'));
+          if (wasActive) {
+            state.offset.tag = undefined;
+            if (noteIsChipText) noteInput.value = '';
+          } else {
+            chip.classList.add('active');
+            state.offset.tag = chip.dataset.tag;
+            if (noteIsChipText) noteInput.value = chip.dataset.note;
+          }
+          haptic('impact', 'light');
+        });
+      });
+
       document.getElementById('submitOffsetBtn').addEventListener('click', async () => {
         const friendName = document.getElementById('offsetFriendInput').value.trim();
         const rawAmt = Number(document.getElementById('offsetAmountInput').value);
@@ -1649,6 +1732,7 @@ export function renderMiniAppHtml(): string {
               friend_name: friendName,
               signed_amount: state.offset.sign * rawAmt,
               note,
+              tag: state.offset.tag,
               client_request_id: state.offset.clientRequestId,
             }),
           });
@@ -1692,7 +1776,7 @@ export function renderMiniAppHtml(): string {
           amount: 0,
         }));
         state.split = {
-          total: 1800,
+          total: 0,
           note: '',
           payer: { target: 'self' },
           participants: [{ target: 'self', name: 'You (Payer)', amount: 0 }, ...defaultFriends],
@@ -1701,7 +1785,7 @@ export function renderMiniAppHtml(): string {
           groupTxId: makeUuid(),
           clientRequestId: makeUuid(),
         };
-        document.getElementById('splitTotalInput').value = '1800';
+        document.getElementById('splitTotalInput').value = '';
         document.getElementById('splitNoteInput').value = '';
         document.getElementById('allowRemainderChk').checked = false;
         document.getElementById('splitStatus').textContent = '';

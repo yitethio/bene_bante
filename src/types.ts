@@ -137,6 +137,7 @@ export interface CreateMiniAppEntryInput {
   friendName: string;
   signedAmount: number;
   note: string;
+  tag?: Tag;
   clientRequestId: string;
 }
 

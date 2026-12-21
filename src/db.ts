@@ -12,6 +12,7 @@ import {
   SettleFriendInput,
   SettleFriendResult,
   SummaryBalanceItem,
+  Tag,
   TransactionRecord,
 } from './types';
 
@@ -554,6 +555,7 @@ export class D1LedgerDb implements LedgerDatabase {
     type: 'ENTRY' | 'SETTLEMENT';
     clientRequestId: string;
     groupTxId?: string;
+    tag?: Tag;
   }): Promise<{ created: boolean; entry: RecentEntryItem; friendId: number; friendName: string }> {
     const existing = await this.findEntryByClientRequestId(params.userId, params.clientRequestId);
     if (existing) {
@@ -565,13 +567,14 @@ export class D1LedgerDb implements LedgerDatabase {
         .prepare(
           `INSERT INTO transactions
              (from_user_id, to_user_id, amount, direction, tag, note, type, client_request_id, group_tx_id)
-           VALUES (?, ?, ?, ?, 'Other', ?, ?, ?, ?)`
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
         .bind(
           params.userId,
           params.friendId,
           params.amount,
           params.direction,
+          params.tag ?? 'Other',
           params.note,
           params.type,
           params.clientRequestId,
@@ -650,6 +653,7 @@ export class D1LedgerDb implements LedgerDatabase {
       note: input.note,
       type: 'ENTRY',
       clientRequestId: input.clientRequestId,
+      tag: input.tag,
     });
 
     const netBalance = await this.getFriendNetBalanceSigned(input.userId, inserted.friendId);

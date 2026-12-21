@@ -3,7 +3,8 @@ import { extractInitData, VerifiedInitData, verifyTelegramInitData } from './aut
 import { BotInfo, createBot } from './bot';
 import { D1LedgerDb } from './db';
 import { renderMiniAppHtml } from './miniapp';
-import { Env, SplitParticipantInput } from './types';
+import { formatEntrySummary, formatEtb, KNOWN_TAGS, mirrorDirection } from './ledger';
+import { Env, SplitParticipantInput, Tag } from './types';
 
 // Cache botInfo per isolate so warm Worker invocations avoid calling getMe on every update.
 let cachedBotInfo: BotInfo | undefined;
@@ -186,6 +187,7 @@ async function handleCreateEntryRequest(request: Request, env: Env): Promise<Res
   const note = typeof payload.note === 'string' ? payload.note.trim() : '';
   const clientRequestId =
     typeof payload.client_request_id === 'string' ? payload.client_request_id.trim() : '';
+  const tag: Tag | undefined = KNOWN_TAGS.find((t) => t === payload.tag);
 
   if (!friendName) {
     return jsonResponse({ error: 'friend_name is required' }, 400);
@@ -209,6 +211,7 @@ async function handleCreateEntryRequest(request: Request, env: Env): Promise<Res
     friendName,
     signedAmount,
     note,
+    tag,
     clientRequestId,
   });
 
@@ -465,6 +468,73 @@ async function handleSettleRequest(request: Request, env: Env): Promise<Response
   }
 }
 
+async function handleCancelEntryRequest(
+  request: Request,
+  env: Env,
+  txId: number
+): Promise<Response> {
+  if (request.method !== 'POST') {
+    return jsonResponse({ error: 'Method Not Allowed' }, 405);
+  }
+
+  const auth = await authenticateRequest(request, env);
+  if (!auth) {
+    return jsonResponse({ error: 'Unauthorized' }, 401);
+  }
+
+  let friendId: number | undefined;
+  try {
+    const body = (await request.json()) as { friend_id?: unknown };
+    if (typeof body?.friend_id === 'number' && Number.isInteger(body.friend_id)) {
+      friendId = body.friend_id;
+    }
+  } catch {
+    // handled below
+  }
+  if (friendId === undefined) {
+    return jsonResponse({ error: 'friend_id is required' }, 400);
+  }
+
+  const db = new D1LedgerDb(env.DB);
+  const cancelled = await db.cancelTransaction(txId, auth.userId, friendId);
+  if (!cancelled) {
+    return jsonResponse({ error: 'Entry not found or already removed' }, 404);
+  }
+
+  const detail = await db.getFriendDetail(auth.userId, friendId);
+
+  // Best-effort heads-up to the friend, same as the bot's cancel flow.
+  if (friendId > 0) {
+    const desc =
+      cancelled.type === 'SETTLEMENT'
+        ? `Settled · ${formatEtb(cancelled.amount)}`
+        : formatEntrySummary(
+            mirrorDirection(cancelled, friendId),
+            cancelled.amount,
+            cancelled.tag,
+            cancelled.note
+          );
+    try {
+      await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/sendMessage`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          chat_id: friendId,
+          text: `⚠️ ${auth.firstName ?? 'Your friend'} removed an entry: ${desc}`,
+        }),
+      });
+    } catch (err) {
+      console.warn('Failed to notify friend of removed entry:', err instanceof Error ? err.message : err);
+    }
+  }
+
+  return jsonResponse({
+    ok: true,
+    friend_id: friendId,
+    net_balance: detail?.net_balance ?? 0,
+  });
+}
+
 async function handleAcceptInviteRequest(request: Request, env: Env): Promise<Response> {
   if (request.method !== 'POST') {
     return jsonResponse({ error: 'Method Not Allowed' }, 405);
@@ -509,6 +579,11 @@ async function routeApiRequest(request: Request, env: Env, url: URL): Promise<Re
 
   if (url.pathname === '/api/invites/accept') {
     return handleAcceptInviteRequest(request, env);
+  }
+
+  const cancelMatch = /^\/api\/entries\/(\d+)\/cancel$/.exec(url.pathname);
+  if (cancelMatch) {
+    return handleCancelEntryRequest(request, env, Number(cancelMatch[1]));
   }
 
   const friendMatch = /^\/api\/friends\/(-?\d+)$/.exec(url.pathname);
