@@ -190,3 +190,11 @@ export interface SettleFriendResult {
 }
 
 export type PendingFlow = QuickAddState | SplitAmountState | SplitSelectState | null;
+
+export type PaymentMethod = 'telebirr' | 'cbe';
+
+export interface PaymentDetails {
+  method: PaymentMethod;
+  account: string;
+  account_name: string;
+}

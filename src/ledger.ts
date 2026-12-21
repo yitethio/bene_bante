@@ -280,3 +280,49 @@ export function formatTallyMessage(
   lines.push(`Net Balance: ${formatNetBalanceShort(netBalance, friendName)}`);
   return lines.join('\n');
 }
+
+export const REMINDER_COOLDOWN_MS = 60 * 60 * 1000;
+
+/** Validates and normalises payment details from a request body. Returns an error string on failure. */
+export function parsePaymentDetails(
+  input: unknown
+): { ok: true; value: { method: 'telebirr' | 'cbe'; account: string; account_name: string } } | { ok: false; error: string } {
+  if (!input || typeof input !== 'object') {
+    return { ok: false, error: 'Invalid request body' };
+  }
+  const p = input as Record<string, unknown>;
+  if (p.method !== 'telebirr' && p.method !== 'cbe') {
+    return { ok: false, error: 'method must be telebirr or cbe' };
+  }
+  const account = typeof p.account === 'string' ? p.account.replace(/\s+/g, ' ').trim() : '';
+  const accountName = typeof p.account_name === 'string' ? p.account_name.replace(/\s+/g, ' ').trim() : '';
+  if (!/^[0-9+\- ]{6,24}$/.test(account)) {
+    return { ok: false, error: 'Enter a valid phone or account number (digits only)' };
+  }
+  if (accountName.length > 60) {
+    return { ok: false, error: 'Account name is too long' };
+  }
+  return { ok: true, value: { method: p.method, account, account_name: accountName } };
+}
+
+/** Builds the plain-text nudge sent to a friend who owes money. */
+export function buildReminderMessage(input: {
+  senderName: string;
+  amount: number;
+  method: 'telebirr' | 'cbe';
+  account: string;
+  accountName: string;
+}): string {
+  const amount = input.amount.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+  const methodLabel = input.method === 'telebirr' ? 'Telebirr' : 'CBE';
+  const lines = [
+    `Hi! A friendly reminder from ${input.senderName}: you owe them ${amount} ETB.`,
+    '',
+    `Pay via ${methodLabel}: ${input.account}`,
+  ];
+  if (input.accountName) {
+    lines.push(`Account name: ${input.accountName}`);
+  }
+  lines.push('', 'Thank you! 🙏');
+  return lines.join('\n');
+}
