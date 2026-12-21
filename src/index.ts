@@ -2,6 +2,7 @@ import { webhookCallback } from 'grammy/web';
 import { extractInitData, VerifiedInitData, verifyTelegramInitData } from './auth';
 import { BotInfo, createBot } from './bot';
 import { D1LedgerDb } from './db';
+import { buildReminderMessage, parsePaymentDetails, REMINDER_COOLDOWN_MS } from './ledger';
 import { renderMiniAppHtml } from './miniapp';
 import { formatEntrySummary, formatEtb, KNOWN_TAGS, mirrorDirection } from './ledger';
 import { Env, SplitParticipantInput, Tag } from './types';
@@ -560,6 +561,103 @@ async function handleAcceptInviteRequest(request: Request, env: Env): Promise<Re
   return jsonResponse({ ok: true, ...result });
 }
 
+async function handlePaymentDetailsRequest(request: Request, env: Env): Promise<Response> {
+  const auth = await authenticateRequest(request, env);
+  if (!auth) {
+    return jsonResponse({ error: 'Unauthorized' }, 401);
+  }
+
+  const db = new D1LedgerDb(env.DB);
+  if (request.method === 'GET') {
+    return jsonResponse({ payment_details: await db.getPaymentDetails(auth.userId) });
+  }
+  if (request.method !== 'PUT') {
+    return jsonResponse({ error: 'Method Not Allowed' }, 405);
+  }
+
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return jsonResponse({ error: 'Invalid JSON body' }, 400);
+  }
+  const parsed = parsePaymentDetails(body);
+  if (!parsed.ok) {
+    return jsonResponse({ error: parsed.error }, 400);
+  }
+  await db.savePaymentDetails(auth.userId, parsed.value);
+  return jsonResponse({ ok: true, payment_details: parsed.value });
+}
+
+async function handleRemindRequest(request: Request, env: Env, friendId: number): Promise<Response> {
+  if (request.method !== 'POST') {
+    return jsonResponse({ error: 'Method Not Allowed' }, 405);
+  }
+  const auth = await authenticateRequest(request, env);
+  if (!auth) {
+    return jsonResponse({ error: 'Unauthorized' }, 401);
+  }
+
+  const db = new D1LedgerDb(env.DB);
+  const detail = await db.getFriendDetail(auth.userId, friendId);
+  if (!detail) {
+    return jsonResponse({ error: 'Friend not found' }, 404);
+  }
+  // net_balance < 0 means the friend owes the user.
+  if (detail.net_balance >= 0) {
+    return jsonResponse({ error: `${detail.friend_name} does not owe you anything right now` }, 400);
+  }
+
+  const payment = await db.getPaymentDetails(auth.userId);
+  if (!payment) {
+    return jsonResponse({ error: 'Add your payment details first', code: 'NO_PAYMENT_DETAILS' }, 400);
+  }
+
+  const last = await db.getLastReminderAt(auth.userId, friendId);
+  if (last) {
+    const lastMs = Date.parse(last.replace(' ', 'T') + 'Z');
+    const waitMs = lastMs + REMINDER_COOLDOWN_MS - Date.now();
+    if (Number.isFinite(lastMs) && waitMs > 0) {
+      const mins = Math.ceil(waitMs / 60000);
+      return jsonResponse(
+        { error: `You already reminded ${detail.friend_name}. Try again in ${mins} min.`, code: 'COOLDOWN' },
+        429
+      );
+    }
+  }
+
+  const text = buildReminderMessage({
+    senderName: auth.firstName || 'Your friend',
+    amount: Math.abs(detail.net_balance),
+    method: payment.method,
+    account: payment.account,
+    accountName: payment.account_name,
+  });
+
+  let tgRes: Response;
+  try {
+    tgRes = await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/sendMessage`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ chat_id: friendId, text }),
+    });
+  } catch {
+    return jsonResponse({ error: 'Could not reach Telegram. Try again.' }, 502);
+  }
+  if (!tgRes.ok) {
+    return jsonResponse(
+      {
+        error: `Could not message ${detail.friend_name}. They may need to open the bot first.`,
+        code: 'DELIVERY_FAILED',
+      },
+      502
+    );
+  }
+
+  await db.markReminderSent(auth.userId, friendId);
+  return jsonResponse({ ok: true, friend_name: detail.friend_name, amount: Math.abs(detail.net_balance) });
+}
+
 async function routeApiRequest(request: Request, env: Env, url: URL): Promise<Response> {
   if (url.pathname === '/api/summary') {
     return handleSummaryRequest(request, env, url);
@@ -584,6 +682,15 @@ async function routeApiRequest(request: Request, env: Env, url: URL): Promise<Re
   const cancelMatch = /^\/api\/entries\/(\d+)\/cancel$/.exec(url.pathname);
   if (cancelMatch) {
     return handleCancelEntryRequest(request, env, Number(cancelMatch[1]));
+  }
+
+  if (url.pathname === '/api/payment-details') {
+    return handlePaymentDetailsRequest(request, env);
+  }
+
+  const remindMatch = /^\/api\/friends\/(-?\d+)\/remind$/.exec(url.pathname);
+  if (remindMatch) {
+    return handleRemindRequest(request, env, Number(remindMatch[1]));
   }
 
   const friendMatch = /^\/api\/friends\/(-?\d+)$/.exec(url.pathname);

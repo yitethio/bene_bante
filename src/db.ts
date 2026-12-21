@@ -7,6 +7,7 @@ import {
   FriendDetailResult,
   FriendLedgerEntry,
   FriendRecord,
+  PaymentDetails,
   PendingFlow,
   RecentEntryItem,
   SettleFriendInput,
@@ -42,6 +43,10 @@ export interface LedgerDatabase {
   createMiniAppEntry(input: CreateMiniAppEntryInput): Promise<CreateMiniAppEntryResult>;
   createSplitBillEntries(input: CreateSplitBillInput): Promise<CreateSplitBillResult>;
   settleFriendBalance(input: SettleFriendInput): Promise<SettleFriendResult>;
+  getPaymentDetails(userId: number): Promise<PaymentDetails | null>;
+  savePaymentDetails(userId: number, details: PaymentDetails): Promise<void>;
+  getLastReminderAt(userId: number, friendId: number): Promise<string | null>;
+  markReminderSent(userId: number, friendId: number): Promise<void>;
 }
 
 function roundMoney(value: number): number {
@@ -833,5 +838,46 @@ export class D1LedgerDb implements LedgerDatabase {
       net_balance: netBalance,
       entry: inserted.entry,
     };
+  }
+
+  async getPaymentDetails(userId: number): Promise<PaymentDetails | null> {
+    return await this.db
+      .prepare('SELECT method, account, account_name FROM payment_details WHERE user_id = ?')
+      .bind(userId)
+      .first<PaymentDetails>();
+  }
+
+  async savePaymentDetails(userId: number, details: PaymentDetails): Promise<void> {
+    await this.db
+      .prepare(
+        `INSERT INTO payment_details (user_id, method, account, account_name)
+         VALUES (?, ?, ?, ?)
+         ON CONFLICT(user_id) DO UPDATE SET
+           method = excluded.method,
+           account = excluded.account,
+           account_name = excluded.account_name,
+           updated_at = datetime('now')`
+      )
+      .bind(userId, details.method, details.account, details.account_name)
+      .run();
+  }
+
+  /** Returns the SQLite UTC timestamp ("YYYY-MM-DD HH:MM:SS") of the last nudge, if any. */
+  async getLastReminderAt(userId: number, friendId: number): Promise<string | null> {
+    const row = await this.db
+      .prepare('SELECT last_sent_at FROM reminders WHERE user_id = ? AND friend_id = ?')
+      .bind(userId, friendId)
+      .first<{ last_sent_at: string }>();
+    return row ? row.last_sent_at : null;
+  }
+
+  async markReminderSent(userId: number, friendId: number): Promise<void> {
+    await this.db
+      .prepare(
+        `INSERT INTO reminders (user_id, friend_id) VALUES (?, ?)
+         ON CONFLICT(user_id, friend_id) DO UPDATE SET last_sent_at = datetime('now')`
+      )
+      .bind(userId, friendId)
+      .run();
   }
 }

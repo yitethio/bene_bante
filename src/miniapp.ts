@@ -891,6 +891,7 @@ export function renderMiniAppHtml(): string {
           <button id="detailSettleBtn" class="btn-primary" type="button"><svg class="ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>Settle up</button>
           <button id="detailOffsetBtn" class="btn-secondary" type="button"><svg class="ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add entry</button>
         </div>
+        <button id="detailRemindBtn" class="btn-secondary full-btn hidden" type="button" style="margin-bottom:12px;"><svg class="ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg><span id="detailRemindLabel">Remind friend</span></button>
         <div id="detailHint" class="detail-hint">
           Use Add entry whenever one of you pays for the other.
         </div>
@@ -1018,6 +1019,39 @@ export function renderMiniAppHtml(): string {
 
       <div id="offsetStatus" class="msg-status"></div>
       <button id="submitOffsetBtn" class="btn-primary full-btn" type="button" style="margin-top:8px;">Save</button>
+    </div>
+  </div>
+
+  <!-- REMIND FRIEND SHEET -->
+  <div id="remindOverlay" class="overlay hidden">
+    <div class="sheet">
+      <div class="sheet-handle"></div>
+      <div class="sheet-head">
+        <div>
+          <h3 id="remindTitle" class="sheet-title">Remind friend</h3>
+          <div id="remindSub" class="sheet-sub">They get a polite message with how to pay you.</div>
+        </div>
+        <button id="closeRemindBtn" class="icon-circle" type="button" aria-label="Close"><svg class="ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+      </div>
+
+      <div class="seg-control" style="width:100%; margin-bottom:10px;">
+        <button id="remindTelebirrBtn" class="seg-btn active" style="flex:1;" type="button">Telebirr</button>
+        <button id="remindCbeBtn" class="seg-btn" style="flex:1;" type="button">CBE</button>
+      </div>
+
+      <label id="remindAccountLabel" class="field-label" for="remindAccountInput">Telebirr phone number</label>
+      <div class="input-box">
+        <input id="remindAccountInput" type="tel" inputmode="tel" placeholder="09XXXXXXXX" />
+      </div>
+
+      <label class="field-label" for="remindNameInput">Account name (optional)</label>
+      <div class="input-box">
+        <input id="remindNameInput" type="text" maxlength="60" placeholder="Name on the account" />
+      </div>
+
+      <div class="detail-hint" style="margin-top:8px;">Saved once and reused for every reminder.</div>
+      <div id="remindStatus" class="msg-status"></div>
+      <button id="sendRemindBtn" class="btn-primary full-btn" type="button" style="margin-top:8px;">Send reminder</button>
     </div>
   </div>
 
@@ -1451,6 +1485,9 @@ export function renderMiniAppHtml(): string {
           pill.textContent = detail.net_balance < 0 ? 'Owes you' : detail.net_balance > 0 ? 'You owe' : 'Settled';
 
           document.getElementById('detailSettleBtn').disabled = detail.net_balance === 0;
+          const remindBtn = document.getElementById('detailRemindBtn');
+          remindBtn.classList.toggle('hidden', detail.net_balance >= 0);
+          document.getElementById('detailRemindLabel').textContent = 'Remind ' + detail.friend_name;
           document.getElementById('detailHint').textContent =
             'Use Add entry whenever you or ' + detail.friend_name + ' pays for the other.';
 
@@ -1558,6 +1595,92 @@ export function renderMiniAppHtml(): string {
       document.getElementById('detailBackBtn').addEventListener('click', () => {
         haptic('impact', 'light');
         showView('home');
+      });
+
+
+      // --- Remind friend ---
+      state.remind = { method: 'telebirr', loaded: false };
+
+      function setRemindMethod(method) {
+        state.remind.method = method;
+        document.getElementById('remindTelebirrBtn').classList.toggle('active', method === 'telebirr');
+        document.getElementById('remindCbeBtn').classList.toggle('active', method === 'cbe');
+        document.getElementById('remindAccountLabel').textContent =
+          method === 'telebirr' ? 'Telebirr phone number' : 'CBE account number';
+        document.getElementById('remindAccountInput').placeholder =
+          method === 'telebirr' ? '09XXXXXXXX' : '1000XXXXXXXXX';
+      }
+
+      document.getElementById('remindTelebirrBtn').addEventListener('click', () => setRemindMethod('telebirr'));
+      document.getElementById('remindCbeBtn').addEventListener('click', () => setRemindMethod('cbe'));
+      document.getElementById('closeRemindBtn').addEventListener('click', () => {
+        document.getElementById('remindOverlay').classList.add('hidden');
+      });
+
+      document.getElementById('detailRemindBtn').addEventListener('click', async () => {
+        if (!state.activeFriend || state.activeFriend.net_balance >= 0) return;
+        const friend = state.activeFriend;
+        const status = document.getElementById('remindStatus');
+        status.className = 'msg-status';
+        status.textContent = '';
+        document.getElementById('remindTitle').textContent = 'Remind ' + friend.friend_name;
+        document.getElementById('remindSub').textContent =
+          friend.friend_name + ' owes you ' + fmtAbs(friend.net_balance) + ' ETB. They get a polite message with how to pay you.';
+        document.getElementById('sendRemindBtn').textContent = 'Send reminder';
+        document.getElementById('sendRemindBtn').disabled = false;
+        document.getElementById('remindOverlay').classList.remove('hidden');
+        haptic('impact', 'light');
+        try {
+          const res = await apiFetch('/api/payment-details');
+          const d = res.payment_details;
+          if (d) {
+            setRemindMethod(d.method);
+            document.getElementById('remindAccountInput').value = d.account;
+            document.getElementById('remindNameInput').value = d.account_name || '';
+          }
+        } catch (err) {
+          status.className = 'msg-status error';
+          status.textContent = err.message;
+        }
+      });
+
+      document.getElementById('sendRemindBtn').addEventListener('click', async () => {
+        if (!state.activeFriend) return;
+        const friend = state.activeFriend;
+        const status = document.getElementById('remindStatus');
+        const btn = document.getElementById('sendRemindBtn');
+        const account = document.getElementById('remindAccountInput').value.trim();
+        if (!account) {
+          status.className = 'msg-status error';
+          status.textContent = 'Enter the number or account you want to be paid on.';
+          return;
+        }
+        btn.disabled = true;
+        status.className = 'msg-status';
+        status.textContent = 'Sending...';
+        try {
+          await apiFetch('/api/payment-details', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              method: state.remind.method,
+              account: account,
+              account_name: document.getElementById('remindNameInput').value.trim(),
+            }),
+          });
+          await apiFetch('/api/friends/' + encodeURIComponent(String(friend.friend_id)) + '/remind', {
+            method: 'POST',
+          });
+          haptic('notice', 'success');
+          status.className = 'msg-status ok';
+          status.textContent = 'Reminder sent to ' + friend.friend_name + '.';
+          setTimeout(() => document.getElementById('remindOverlay').classList.add('hidden'), 1200);
+        } catch (err) {
+          haptic('notice', 'error');
+          status.className = 'msg-status error';
+          status.textContent = err.message;
+        }
+        btn.disabled = false;
       });
 
       document.getElementById('detailSettleBtn').addEventListener('click', () => {
