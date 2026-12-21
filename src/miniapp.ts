@@ -370,14 +370,15 @@ export function renderMiniAppHtml(): string {
       border: none;
       background: transparent;
       color: var(--hint);
-      font-size: 11px;
+      font-size: 12px;
       font-weight: 600;
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 3px;
+      gap: 4px;
       cursor: pointer;
-      padding: 4px 12px;
+      padding: 4px 16px;
+      min-width: 72px;
     }
 
     .nav-btn.active { color: var(--navy); font-weight: 700; }
@@ -778,7 +779,14 @@ export function renderMiniAppHtml(): string {
       color: var(--hint);
     }
 
+    .msg-status:empty { display: none; }
     .msg-status.error { color: var(--danger); }
+    .ico { display: block; flex-shrink: 0; }
+    .seg-am { font-weight: 500; opacity: 0.75; margin-left: 4px; }
+    .quick-pill, .btn-primary, .btn-secondary { gap: 6px; }
+    .quick-pill { display: inline-flex; align-items: center; }
+    .empty-box.error { color: var(--danger); border-color: var(--danger); }
+    .empty-box .retry-btn { margin-top: 12px; padding: 8px 16px; }
     .msg-status.ok { color: var(--mint-text); }
 
     .empty-box {
@@ -798,22 +806,22 @@ export function renderMiniAppHtml(): string {
     <div id="homeView">
       <div class="topbar">
         <div class="brand">
-          <div class="brand-icon" aria-hidden="true">☕</div>
+          <div class="brand-icon" aria-hidden="true"><svg class="ico" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h13v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z"/><path d="M17 11h1.5a2.5 2.5 0 0 1 0 5H17"/><path d="M8 3.5c0 1 1 1.5 1 2.5M12 3.5c0 1 1 1.5 1 2.5"/></svg></div>
           <div>
             <div class="brand-title">Be Ene / Be Ante</div>
             <div class="brand-sub">Addis Ababa · ETB</div>
           </div>
         </div>
         <div class="topbar-actions">
-          <button id="openInviteBtn" class="invite-pill" type="button">👥 Invite Friend</button>
-          <button id="themeToggleBtn" class="icon-circle" type="button" title="Toggle theme">◐</button>
+          <button id="openInviteBtn" class="invite-pill" type="button"><svg class="ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M19 8v6M16 11h6"/></svg>Invite</button>
+          <button id="themeToggleBtn" class="icon-circle" type="button" title="Switch light or dark" aria-label="Switch light or dark"><svg class="ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg></button>
         </div>
       </div>
 
       <div id="balancesTab">
         <div class="hero-card">
           <div class="hero-top">
-            <span class="hero-label">Net Ledger Balance</span>
+            <span id="heroLabel" class="hero-label">Overall balance</span>
             <span class="etb-chip">ETB</span>
           </div>
           <div id="heroNetAmount" class="hero-amount">0 ETB</div>
@@ -826,7 +834,7 @@ export function renderMiniAppHtml(): string {
         <div class="section-head">
           <h2 class="section-title">Friends</h2>
           <div class="section-right">
-            <button id="quickOffsetHomeBtn" class="quick-pill" type="button">+ / - Entry</button>
+            <button id="quickOffsetHomeBtn" class="quick-pill" type="button"><svg class="ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add entry</button>
             <span id="friendsCountLabel" class="count-label">0 active</span>
           </div>
         </div>
@@ -838,7 +846,7 @@ export function renderMiniAppHtml(): string {
       <div id="activityTab" class="hidden">
         <div class="section-head">
           <h2 class="section-title">Recent Activity</h2>
-          <button id="quickOffsetActivityBtn" class="quick-pill" type="button">+ / - Entry</button>
+          <button id="quickOffsetActivityBtn" class="quick-pill" type="button"><svg class="ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add entry</button>
         </div>
         <div id="activityList" class="stack"></div>
       </div>
@@ -846,17 +854,17 @@ export function renderMiniAppHtml(): string {
       <div id="friendsOnlyTab" class="hidden">
         <div class="section-head">
           <h2 class="section-title">All Friends</h2>
-          <button id="inviteFromFriendsBtn" class="invite-pill" type="button">👥 Invite</button>
+          <button id="inviteFromFriendsBtn" class="invite-pill" type="button"><svg class="ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M19 8v6M16 11h6"/></svg>Invite</button>
         </div>
         <div id="friendsDirectoryList" class="stack"></div>
       </div>
 
-      <button id="openSplitFab" class="fab" type="button" title="Split a Bill">+</button>
+      <button id="openSplitFab" class="fab" type="button" title="Split a bill" aria-label="Split a bill"><svg class="ico" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
 
       <nav class="bottom-nav">
-        <button class="nav-btn active" data-tab="balances" type="button">💳<span>Balances</span></button>
-        <button class="nav-btn" data-tab="activity" type="button">🧾<span>Activity</span></button>
-        <button class="nav-btn" data-tab="friends" type="button">👥<span>Friends</span></button>
+        <button class="nav-btn active" data-tab="balances" type="button"><svg class="ico" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18"/><path d="M16 14.5h2"/></svg><span>Balances</span></button>
+        <button class="nav-btn" data-tab="activity" type="button"><svg class="ico" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg><span>Activity</span></button>
+        <button class="nav-btn" data-tab="friends" type="button"><svg class="ico" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8"/><path d="M18 14.2a6.5 6.5 0 0 1 3.5 5.8"/></svg><span>Friends</span></button>
       </nav>
     </div>
 
@@ -864,33 +872,32 @@ export function renderMiniAppHtml(): string {
     <div id="detailView" class="hidden">
       <div class="topbar">
         <div class="brand">
-          <button id="detailBackBtn" class="icon-circle" type="button">←</button>
+          <button id="detailBackBtn" class="icon-circle" type="button" aria-label="Back"><svg class="ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>
           <div id="detailAvatar" class="avatar">AB</div>
           <div>
             <div id="detailName" class="brand-title">Friend</div>
             <div id="detailSubtitle" class="brand-sub">Shared ETB ledger</div>
           </div>
         </div>
-        <button id="detailThemeBtn" class="icon-circle" type="button">◐</button>
       </div>
 
       <div class="detail-card">
         <div class="detail-top">
-          <span class="detail-label">Running Net Balance</span>
+          <span id="detailLabel" class="detail-label">Balance</span>
           <span id="detailStatusPill" class="status-pill settled">Settled</span>
         </div>
         <div id="detailNetAmount" class="detail-amount settled">0 ETB</div>
         <div class="detail-actions">
-          <button id="detailSettleBtn" class="btn-primary" type="button">✓ Settle Up</button>
-          <button id="detailOffsetBtn" class="btn-secondary" type="button">⇄ Log Offset (-)</button>
+          <button id="detailSettleBtn" class="btn-primary" type="button"><svg class="ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>Settle up</button>
+          <button id="detailOffsetBtn" class="btn-secondary" type="button"><svg class="ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add entry</button>
         </div>
         <div id="detailHint" class="detail-hint">
-          Use Log Offset (-) when your friend covers a quick macchiato or lunch to trim the tab.
+          Use Add entry whenever one of you pays for the other.
         </div>
       </div>
 
       <div class="section-head">
-        <h2 class="section-title">Ledger History</h2>
+        <h2 class="section-title">History</h2>
         <span id="detailCountLabel" class="count-label">0 entries</span>
       </div>
       <div id="detailHistoryList" class="stack"></div>
@@ -904,11 +911,10 @@ export function renderMiniAppHtml(): string {
       <div class="sheet-head">
         <div>
           <h3 class="sheet-title">Split a Bill</h3>
-          <div class="sheet-sub">Log shared ETB expenses in seconds</div>
+          <div class="sheet-sub">Share one bill between friends</div>
         </div>
         <div class="topbar-actions">
-          <button id="splitThemeBtn" class="icon-circle" type="button">◐</button>
-          <button id="closeSplitBtn" class="icon-circle" type="button">✕</button>
+          <button id="closeSplitBtn" class="icon-circle" type="button" aria-label="Close"><svg class="ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
         </div>
       </div>
 
@@ -957,7 +963,7 @@ export function renderMiniAppHtml(): string {
 
       <label id="remainderOptionRow" class="remainder-opt hidden">
         <input id="allowRemainderChk" type="checkbox" />
-        <span>Allow remainder (log assigned shares even if sum &lt; total)</span>
+        <span>Save anyway (the unassigned part is left out)</span>
       </label>
 
       <div id="splitStatus" class="msg-status"></div>
@@ -971,15 +977,15 @@ export function renderMiniAppHtml(): string {
       <div class="sheet-handle"></div>
       <div class="sheet-head">
         <div>
-          <h3 class="sheet-title">Quick + / - Entry</h3>
-          <div class="sheet-sub">+ I owe (Be Ene) · - Offset / They owe (Be Ante)</div>
+          <h3 class="sheet-title">Add an entry</h3>
+          <div class="sheet-sub">Who paid this time?</div>
         </div>
-        <button id="closeOffsetBtn" class="icon-circle" type="button">✕</button>
+        <button id="closeOffsetBtn" class="icon-circle" type="button" aria-label="Close"><svg class="ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
       </div>
 
       <div class="seg-control" style="width:100%; margin-bottom:10px;">
-        <button id="offsetPlusBtn" class="seg-btn active" style="flex:1;" type="button">+ Be Ene (I owe)</button>
-        <button id="offsetMinusBtn" class="seg-btn" style="flex:1;" type="button">- Be Ante (Offset)</button>
+        <button id="offsetPlusBtn" class="seg-btn active" style="flex:1;" type="button">I owe them <span class="seg-am">በእኔ</span></button>
+        <button id="offsetMinusBtn" class="seg-btn" style="flex:1;" type="button">They owe me <span class="seg-am">በአንተ</span></button>
       </div>
 
       <label class="field-label" for="offsetFriendInput">Friend</label>
@@ -995,11 +1001,11 @@ export function renderMiniAppHtml(): string {
 
       <label class="field-label" for="offsetNoteInput">Note</label>
       <div class="input-box">
-        <input id="offsetNoteInput" type="text" placeholder="Cafe, snack, or offset" />
+        <input id="offsetNoteInput" type="text" placeholder="Coffee, lunch, taxi..." />
       </div>
 
       <div id="offsetStatus" class="msg-status"></div>
-      <button id="submitOffsetBtn" class="btn-primary full-btn" type="button" style="margin-top:8px;">Save + Be Ene</button>
+      <button id="submitOffsetBtn" class="btn-primary full-btn" type="button" style="margin-top:8px;">Save</button>
     </div>
   </div>
 
@@ -1010,9 +1016,9 @@ export function renderMiniAppHtml(): string {
       <div class="sheet-head">
         <div>
           <h3 class="sheet-title">Settle Up</h3>
-          <div id="settleSub" class="sheet-sub">Record a compensating settlement entry</div>
+          <div id="settleSub" class="sheet-sub">Record a payment that clears the balance</div>
         </div>
-        <button id="closeSettleBtn" class="icon-circle" type="button">✕</button>
+        <button id="closeSettleBtn" class="icon-circle" type="button" aria-label="Close"><svg class="ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
       </div>
 
       <label class="field-label" for="settleAmountInput">Settlement amount (ETB)</label>
@@ -1027,7 +1033,7 @@ export function renderMiniAppHtml(): string {
       </div>
 
       <div id="settleStatus" class="msg-status"></div>
-      <button id="submitSettleBtn" class="btn-primary full-btn" type="button" style="margin-top:8px;">Confirm Settlement</button>
+      <button id="submitSettleBtn" class="btn-primary full-btn" type="button" style="margin-top:8px;">Confirm settlement</button>
     </div>
   </div>
 
@@ -1036,19 +1042,18 @@ export function renderMiniAppHtml(): string {
     <div class="modal-card">
       <div class="sheet-head">
         <div class="brand">
-          <div class="avatar">🔗</div>
+          <div class="avatar"><svg class="ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg></div>
           <div>
-            <h3 class="sheet-title" style="font-size:18px;">Invite &amp; Shortcut</h3>
-            <div class="sheet-sub">Add friends &amp; pin to your phone</div>
+            <h3 class="sheet-title" style="font-size:18px;">Invite a friend</h3>
+            <div class="sheet-sub">Share your link to start a shared ledger</div>
           </div>
         </div>
         <div class="topbar-actions">
-          <button id="inviteThemeBtn" class="icon-circle" type="button">◐</button>
-          <button id="closeInviteBtn" class="icon-circle" type="button">✕</button>
+          <button id="closeInviteBtn" class="icon-circle" type="button" aria-label="Close"><svg class="ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
         </div>
       </div>
 
-      <span class="field-label">Shareable Telegram invite link</span>
+      <span class="field-label">Your invite link</span>
       <div class="link-box">
         <span id="inviteLinkText" class="link-text">https://t.me/...</span>
         <button id="copyInviteBtn" class="copy-btn" type="button">Copy</button>
@@ -1058,15 +1063,15 @@ export function renderMiniAppHtml(): string {
       </div>
 
       <div class="guide-card">
-        <div style="font-size:14px; font-weight:700;">📱 Add to Home Screen</div>
+        <div style="font-size:14px; font-weight:700;">Add to Home Screen</div>
         <div class="sheet-sub">Open Be Ene / Be Ante in one tap</div>
         <div class="guide-step"><span class="step-num">1</span><span>Tap the three-dot Telegram menu in the top-right corner.</span></div>
         <div class="guide-step"><span class="step-num">2</span><span>Select <strong>Add to Home Screen</strong>.</span></div>
-        <div class="guide-step"><span class="step-num">3</span><span>Confirm to pin the bunna ledger icon beside your apps.</span></div>
+        <div class="guide-step"><span class="step-num">3</span><span>Confirm, and the app appears beside your other apps.</span></div>
         <button id="nativePinBtn" class="btn-secondary full-btn hidden" type="button" style="margin-top:12px;">Pin Shortcut Now</button>
       </div>
 
-      <button id="shareTelegramBtn" class="btn-primary full-btn" type="button">✈ Send via Telegram</button>
+      <button id="shareTelegramBtn" class="btn-primary full-btn" type="button"><svg class="ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4z"/></svg>Send via Telegram</button>
     </div>
   </div>
 
@@ -1141,10 +1146,6 @@ export function renderMiniAppHtml(): string {
         return Number.isInteger(abs) ? abs.toLocaleString('en-US') : abs.toFixed(2).replace(/\\.?0+$/, '');
       }
 
-      function fmtEtb(n) {
-        return fmtNum(n) + ' ETB';
-      }
-
       function initials(name) {
         const parts = (name || 'F').trim().split(/\\s+/);
         return parts.slice(0, 2).map((p) => p[0].toUpperCase()).join('') || 'F';
@@ -1163,7 +1164,7 @@ export function renderMiniAppHtml(): string {
         haptic('impact', 'light');
       }
 
-      ['themeToggleBtn', 'detailThemeBtn', 'splitThemeBtn', 'inviteThemeBtn'].forEach((id) => {
+      ['themeToggleBtn'].forEach((id) => {
         document.getElementById(id).addEventListener('click', toggleTheme);
       });
 
@@ -1171,10 +1172,51 @@ export function renderMiniAppHtml(): string {
         const headers = Object.assign({}, (opts && opts.headers) || {}, {
           'X-Telegram-Init-Data': initData,
         });
-        const res = await fetch(path, Object.assign({}, opts || {}, { headers }));
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Request failed');
+        let res;
+        try {
+          res = await fetch(path, Object.assign({}, opts || {}, { headers }));
+        } catch (_) {
+          throw new Error('Network error. Check your connection and try again.');
+        }
+        const raw = await res.text();
+        let data = null;
+        try {
+          data = raw ? JSON.parse(raw) : {};
+        } catch (_) {
+          data = null;
+        }
+        if (!res.ok) {
+          if (res.status === 401) {
+            throw new Error('Session expired or not signed in. Close and reopen the app from the bot.');
+          }
+          const detail = data && (data.detail || data.error);
+          throw new Error('Server error (' + res.status + ')' + (detail ? ': ' + detail : ''));
+        }
+        if (!data) throw new Error('Server sent an unexpected response.');
         return data;
+      }
+
+      // Shows the same loading or error state in every list, so a failed
+      // request never looks like an empty tab.
+      function renderListState(kind, message) {
+        ['friendsList', 'friendsDirectoryList', 'activityList'].forEach((id) => {
+          const container = document.getElementById(id);
+          container.textContent = '';
+          const box = document.createElement('div');
+          box.className = 'empty-box' + (kind === 'error' ? ' error' : '');
+          const text = document.createElement('div');
+          text.textContent = message;
+          box.appendChild(text);
+          if (kind === 'error') {
+            const retry = document.createElement('button');
+            retry.type = 'button';
+            retry.className = 'btn-secondary retry-btn';
+            retry.textContent = 'Try again';
+            retry.addEventListener('click', () => loadSummary());
+            box.appendChild(retry);
+          }
+          container.appendChild(box);
+        });
       }
 
       function showView(viewName) {
@@ -1203,7 +1245,9 @@ export function renderMiniAppHtml(): string {
         });
         const net = youOwe - owedToYou;
 
-        document.getElementById('heroNetAmount').textContent = fmtEtb(net);
+        document.getElementById('heroNetAmount').textContent = fmtAbs(net) + ' ETB';
+        document.getElementById('heroLabel').textContent =
+          net < 0 ? 'Overall, you are owed' : net > 0 ? 'Overall, you owe' : 'All settled up';
         document.getElementById('heroOwedToYou').textContent = 'Owed to you: ' + fmtAbs(owedToYou) + ' ETB';
         document.getElementById('heroYouOwe').textContent = 'You owe: ' + fmtAbs(youOwe) + ' ETB';
         document.getElementById('friendsCountLabel').textContent = state.balances.length + ' active';
@@ -1226,7 +1270,7 @@ export function renderMiniAppHtml(): string {
         if (state.balances.length === 0) {
           const empty = document.createElement('div');
           empty.className = 'empty-box';
-          empty.textContent = 'No friends yet. Tap + Invite Friend or + to log your first entry.';
+          empty.textContent = 'No friends yet. Tap Invite to share your link with a friend.';
           container.appendChild(empty);
           return;
         }
@@ -1266,7 +1310,7 @@ export function renderMiniAppHtml(): string {
           const cls = b.net_balance < 0 ? 'owed' : b.net_balance > 0 ? 'owe' : 'settled';
           const amtEl = document.createElement('div');
           amtEl.className = 'amt ' + cls;
-          amtEl.textContent = fmtEtb(b.net_balance);
+          amtEl.textContent = fmtAbs(b.net_balance) + ' ETB';
 
           const pill = document.createElement('span');
           pill.className = 'status-pill ' + cls;
@@ -1298,17 +1342,18 @@ export function renderMiniAppHtml(): string {
           const left = document.createElement('div');
           left.className = 'item-left';
           const av = document.createElement('div');
-          av.className = 'avatar ' + (e.signed_amount < 0 ? '' : 'blue');
-          av.textContent = e.type === 'SETTLEMENT' ? '✓' : '☕';
+          av.className = 'avatar ' + (e.type === 'SETTLEMENT' ? 'muted' : e.signed_amount < 0 ? '' : 'blue');
+          av.textContent = initials(e.friend_name);
 
           const info = document.createElement('div');
           info.className = 'item-info';
           const nameEl = document.createElement('div');
           nameEl.className = 'item-name';
-          nameEl.textContent = e.friend_name + (e.note ? ' · ' + e.note : '');
+          nameEl.textContent = e.friend_name;
           const subEl = document.createElement('div');
           subEl.className = 'item-sub';
-          subEl.textContent = (e.type === 'SETTLEMENT' ? 'Settled' : e.tag) + ' · ' + shortTime(e.created_at);
+          subEl.textContent =
+            (e.type === 'SETTLEMENT' ? 'Settlement' : e.note || e.tag) + ' · ' + shortTime(e.created_at);
           info.appendChild(nameEl);
           info.appendChild(subEl);
           left.appendChild(av);
@@ -1316,13 +1361,13 @@ export function renderMiniAppHtml(): string {
 
           const right = document.createElement('div');
           right.className = 'item-right';
-          const cls = e.signed_amount < 0 ? 'owed' : 'owe';
+          const cls = e.type === 'SETTLEMENT' ? 'settled' : e.signed_amount < 0 ? 'owed' : 'owe';
           const amtEl = document.createElement('div');
           amtEl.className = 'amt ' + cls;
-          amtEl.textContent = fmtEtb(e.signed_amount);
+          amtEl.textContent = fmtAbs(e.signed_amount) + ' ETB';
           const pill = document.createElement('span');
           pill.className = 'status-pill ' + cls;
-          pill.textContent = e.signed_amount > 0 ? 'Be Ene' : 'Be Ante';
+          pill.textContent = e.type === 'SETTLEMENT' ? 'Settled' : e.signed_amount > 0 ? 'You owe' : 'Owes you';
           right.appendChild(amtEl);
           right.appendChild(pill);
 
@@ -1337,9 +1382,12 @@ export function renderMiniAppHtml(): string {
         if (!initData) {
           homeStatus.className = 'msg-status error';
           homeStatus.textContent = 'Open this Mini App inside Telegram to view and edit your live ledger.';
-          renderHome();
+          renderListState('info', 'Open this app from the bot in Telegram to see your ledger.');
           return;
         }
+        homeStatus.className = 'msg-status';
+        homeStatus.textContent = '';
+        renderListState('loading', 'Loading your ledger...');
         try {
           const qs = urlStartApp ? '?startapp=' + encodeURIComponent(urlStartApp) : '';
           const data = await apiFetch('/api/summary' + qs);
@@ -1353,8 +1401,10 @@ export function renderMiniAppHtml(): string {
           homeStatus.className = 'msg-status' + (homeStatus.textContent ? ' ok' : '');
           renderHome();
         } catch (err) {
+          const msg = err.message || 'Unable to load your ledger.';
           homeStatus.className = 'msg-status error';
-          homeStatus.textContent = err.message || 'Unable to load summary.';
+          homeStatus.textContent = msg;
+          renderListState('error', msg);
         }
       }
 
@@ -1376,7 +1426,13 @@ export function renderMiniAppHtml(): string {
           const cls = detail.net_balance < 0 ? 'owed' : detail.net_balance > 0 ? 'owe' : 'settled';
           const amtEl = document.getElementById('detailNetAmount');
           amtEl.className = 'detail-amount ' + cls;
-          amtEl.textContent = fmtEtb(detail.net_balance);
+          amtEl.textContent = fmtAbs(detail.net_balance) + ' ETB';
+          document.getElementById('detailLabel').textContent =
+            detail.net_balance < 0
+              ? detail.friend_name + ' owes you'
+              : detail.net_balance > 0
+              ? 'You owe ' + detail.friend_name
+              : 'All settled up';
 
           const pill = document.getElementById('detailStatusPill');
           pill.className = 'status-pill ' + cls;
@@ -1384,7 +1440,7 @@ export function renderMiniAppHtml(): string {
 
           document.getElementById('detailSettleBtn').disabled = detail.net_balance === 0;
           document.getElementById('detailHint').textContent =
-            'Use Log Offset (-) when ' + detail.friend_name + ' covers a quick macchiato or lunch to trim the tab.';
+            'Use Add entry whenever you or ' + detail.friend_name + ' pays for the other.';
 
           const list = document.getElementById('detailHistoryList');
           list.textContent = '';
@@ -1404,7 +1460,7 @@ export function renderMiniAppHtml(): string {
             left.className = 'item-left';
             const av = document.createElement('div');
             av.className = 'avatar ' + (e.type === 'SETTLEMENT' ? 'muted' : e.signed_amount < 0 ? '' : 'blue');
-            av.textContent = e.type === 'SETTLEMENT' ? '✓' : '☕';
+            av.textContent = e.type === 'SETTLEMENT' ? '✓' : e.signed_amount < 0 ? '↓' : '↑';
 
             const info = document.createElement('div');
             info.className = 'item-info';
@@ -1413,7 +1469,7 @@ export function renderMiniAppHtml(): string {
             title.textContent = e.note || (e.type === 'SETTLEMENT' ? 'Settled' : e.tag);
             const sub = document.createElement('div');
             sub.className = 'item-sub';
-            const kindLabel = e.type === 'SETTLEMENT' ? 'Settled' : e.signed_amount < 0 ? 'Offset / They owe' : 'Be Ene';
+            const kindLabel = e.type === 'SETTLEMENT' ? 'Settlement' : e.signed_amount < 0 ? 'They owe you' : 'You owe';
             sub.textContent = shortTime(e.created_at) + ' · ' + kindLabel;
             info.appendChild(title);
             info.appendChild(sub);
@@ -1425,10 +1481,13 @@ export function renderMiniAppHtml(): string {
             const entryCls = e.type === 'SETTLEMENT' ? 'settled' : e.signed_amount < 0 ? 'owed' : 'owe';
             const eAmt = document.createElement('div');
             eAmt.className = 'amt ' + entryCls;
-            eAmt.textContent = fmtEtb(e.signed_amount);
+            eAmt.textContent = fmtAbs(e.signed_amount) + ' ETB';
             const bal = document.createElement('div');
             bal.className = 'item-sub';
-            bal.textContent = 'Bal ' + fmtNum(e.running_balance);
+            bal.textContent =
+              e.running_balance === 0
+                ? 'Settled after this'
+                : 'Balance ' + fmtAbs(e.running_balance) + (e.running_balance > 0 ? ' you owe' : ' owed to you');
             right.appendChild(eAmt);
             right.appendChild(bal);
 
@@ -1461,7 +1520,10 @@ export function renderMiniAppHtml(): string {
           clientRequestId: makeUuid(),
         };
         document.getElementById('settleSub').textContent =
-          'Settle with ' + state.activeFriend.friend_name + ' (current: ' + fmtEtb(state.activeFriend.net_balance) + ')';
+          (state.activeFriend.net_balance > 0
+            ? 'You owe ' + state.activeFriend.friend_name + ' '
+            : state.activeFriend.friend_name + ' owes you ') +
+          fmtAbs(state.activeFriend.net_balance) + ' ETB';
         document.getElementById('settleAmountInput').value = String(abs);
         document.getElementById('settleNoteInput').value = 'Settled via Telebirr';
         document.getElementById('settleStatus').textContent = '';
@@ -1536,7 +1598,7 @@ export function renderMiniAppHtml(): string {
         const isPlus = state.offset.sign > 0;
         document.getElementById('offsetPlusBtn').classList.toggle('active', isPlus);
         document.getElementById('offsetMinusBtn').classList.toggle('active', !isPlus);
-        document.getElementById('submitOffsetBtn').textContent = isPlus ? 'Save + Be Ene' : 'Save - Be Ante';
+        document.getElementById('submitOffsetBtn').textContent = isPlus ? 'Save: I owe them' : 'Save: they owe me';
       }
 
       document.getElementById('quickOffsetHomeBtn').addEventListener('click', () => openOffsetSheet('', undefined, 1));
