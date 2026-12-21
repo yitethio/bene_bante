@@ -779,6 +779,8 @@ export function renderMiniAppHtml(): string {
     }
 
     .msg-status.error { color: var(--danger); }
+    .empty-box.error { color: var(--danger); border-color: var(--danger); }
+    .empty-box .retry-btn { margin-top: 12px; padding: 8px 16px; }
     .msg-status.ok { color: var(--mint-text); }
 
     .empty-box {
@@ -1171,10 +1173,51 @@ export function renderMiniAppHtml(): string {
         const headers = Object.assign({}, (opts && opts.headers) || {}, {
           'X-Telegram-Init-Data': initData,
         });
-        const res = await fetch(path, Object.assign({}, opts || {}, { headers }));
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Request failed');
+        let res;
+        try {
+          res = await fetch(path, Object.assign({}, opts || {}, { headers }));
+        } catch (_) {
+          throw new Error('Network error. Check your connection and try again.');
+        }
+        const raw = await res.text();
+        let data = null;
+        try {
+          data = raw ? JSON.parse(raw) : {};
+        } catch (_) {
+          data = null;
+        }
+        if (!res.ok) {
+          if (res.status === 401) {
+            throw new Error('Session expired or not signed in. Close and reopen the app from the bot.');
+          }
+          const detail = data && (data.detail || data.error);
+          throw new Error('Server error (' + res.status + ')' + (detail ? ': ' + detail : ''));
+        }
+        if (!data) throw new Error('Server sent an unexpected response.');
         return data;
+      }
+
+      // Shows the same loading or error state in every list, so a failed
+      // request never looks like an empty tab.
+      function renderListState(kind, message) {
+        ['friendsList', 'friendsDirectoryList', 'activityList'].forEach((id) => {
+          const container = document.getElementById(id);
+          container.textContent = '';
+          const box = document.createElement('div');
+          box.className = 'empty-box' + (kind === 'error' ? ' error' : '');
+          const text = document.createElement('div');
+          text.textContent = message;
+          box.appendChild(text);
+          if (kind === 'error') {
+            const retry = document.createElement('button');
+            retry.type = 'button';
+            retry.className = 'btn-secondary retry-btn';
+            retry.textContent = 'Try again';
+            retry.addEventListener('click', () => loadSummary());
+            box.appendChild(retry);
+          }
+          container.appendChild(box);
+        });
       }
 
       function showView(viewName) {
@@ -1337,9 +1380,12 @@ export function renderMiniAppHtml(): string {
         if (!initData) {
           homeStatus.className = 'msg-status error';
           homeStatus.textContent = 'Open this Mini App inside Telegram to view and edit your live ledger.';
-          renderHome();
+          renderListState('info', 'Open this app from the bot in Telegram to see your ledger.');
           return;
         }
+        homeStatus.className = 'msg-status';
+        homeStatus.textContent = '';
+        renderListState('loading', 'Loading your ledger...');
         try {
           const qs = urlStartApp ? '?startapp=' + encodeURIComponent(urlStartApp) : '';
           const data = await apiFetch('/api/summary' + qs);
@@ -1353,8 +1399,10 @@ export function renderMiniAppHtml(): string {
           homeStatus.className = 'msg-status' + (homeStatus.textContent ? ' ok' : '');
           renderHome();
         } catch (err) {
+          const msg = err.message || 'Unable to load your ledger.';
           homeStatus.className = 'msg-status error';
-          homeStatus.textContent = err.message || 'Unable to load summary.';
+          homeStatus.textContent = msg;
+          renderListState('error', msg);
         }
       }
 
