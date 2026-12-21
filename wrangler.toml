@@ -1,0 +1,9 @@
+name = "be-ene-bot"
+main = "src/index.ts"
+compatibility_date = "2025-03-01"
+workers_dev = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "be-ene-db"
+database_id = "297d0d1c-9eae-44d0-8ebe-acb668e63ba4"

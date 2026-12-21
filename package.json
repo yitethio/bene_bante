@@ -1,24 +1,24 @@
 {
   "name": "be-ene-be-ante",
   "version": "1.0.0",
-  "description": "Minimal Telegram bot for tracking shared credit/IOUs between friends in ETB (Be Ene / Be Ante)",
-  "main": "dist/index.js",
-  "type": "commonjs",
+  "description": "Minimal Telegram bot for tracking shared credit/IOUs between friends in ETB (Be Ene / Be Ante) on Cloudflare Workers + D1",
+  "type": "module",
   "scripts": {
-    "dev": "tsx watch src/index.ts",
-    "build": "tsc",
-    "start": "node dist/index.js",
+    "dev": "wrangler dev",
+    "deploy": "NODE_OPTIONS=\"--dns-result-order=ipv4first --no-network-family-autoselection\" wrangler deploy",
+    "db:init": "NODE_OPTIONS=\"--dns-result-order=ipv4first --no-network-family-autoselection\" wrangler d1 execute be-ene-db --remote --file=./schema.sql",
+    "db:migrate": "NODE_OPTIONS=\"--dns-result-order=ipv4first --no-network-family-autoselection\" wrangler d1 execute be-ene-db --remote --file=./migrations/0001_add_client_request_id.sql && NODE_OPTIONS=\"--dns-result-order=ipv4first --no-network-family-autoselection\" wrangler d1 execute be-ene-db --remote --file=./migrations/0002_add_group_tx_id.sql",
+    "db:init:local": "wrangler d1 execute be-ene-db --local --file=./schema.sql",
+    "typecheck": "tsc --noEmit",
     "test": "tsx --test test/*.test.ts"
   },
   "dependencies": {
-    "better-sqlite3": "^13.2.0",
-    "dotenv": "^16.4.7",
     "grammy": "^1.35.0"
   },
   "devDependencies": {
-    "@types/better-sqlite3": "^7.6.13",
-    "@types/node": "^22.13.10",
+    "@cloudflare/workers-types": "^4.20250310.0",
     "tsx": "^4.19.3",
-    "typescript": "^5.8.2"
+    "typescript": "^5.8.2",
+    "wrangler": "^4.0.0"
   }
 }

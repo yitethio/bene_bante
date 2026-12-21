@@ -1,5 +1,4 @@
-import https from 'node:https';
-import { Bot, Context, InlineKeyboard, session, SessionFlavor } from 'grammy';
+import { Bot, Context, InlineKeyboard } from 'grammy/web';
 import { LedgerDatabase } from './db';
 import {
   buildSettlementInput,
@@ -17,35 +16,10 @@ import {
   parseAmountTagNote,
   toMirroredTransaction,
 } from './ledger';
-import { Direction, Tag } from './types';
+import { Direction, SplitSelectState } from './types';
 
-interface QuickAddSession {
-  kind: 'quick_add';
-  friendId: number;
-  friendName: string;
-  direction: Direction;
-}
-
-interface SplitAmountSession {
-  kind: 'split_amount';
-}
-
-interface SplitSelectSession {
-  kind: 'split_select';
-  totalAmount: number;
-  tag: Tag;
-  note: string;
-  selectedFriendIds: number[];
-  includeSelf: boolean;
-}
-
-export type PendingFlow = QuickAddSession | SplitAmountSession | SplitSelectSession | null;
-
-export interface SessionData {
-  pending: PendingFlow;
-}
-
-export type BotContext = Context & SessionFlavor<SessionData>;
+export type BotContext = Context;
+export type BotInfo = Bot<BotContext>['botInfo'];
 
 function escapeHtml(text: string): string {
   return text
@@ -59,6 +33,8 @@ function getUserFirstName(ctx: BotContext): string {
   return ctx.from?.first_name?.trim() || ctx.from?.username || 'Friend';
 }
 
+const MINI_APP_URL = 'https://be-ene-bot.yitbaandu703.workers.dev/app';
+
 function buildInviteLink(botUsername: string | undefined, userId: number): string {
   const username = botUsername || 'your_bot';
   return `https://t.me/${username}?start=${userId}`;
@@ -70,6 +46,9 @@ async function safeNotify(
   text: string,
   extra?: Parameters<Bot<BotContext>['api']['sendMessage']>[2]
 ): Promise<void> {
+  if (targetUserId <= 0) {
+    return;
+  }
   try {
     await bot.api.sendMessage(targetUserId, text, extra);
   } catch (err) {
@@ -92,27 +71,17 @@ async function resolveInviterFirstName(bot: Bot<BotContext>, inviterId: number):
   return 'Friend';
 }
 
-export function createBot(token: string, db: LedgerDatabase): Bot<BotContext> {
-  // Force IPv4 to avoid ETIMEDOUT on networks where api.telegram.org IPv6 is unreachable.
-  const ipv4Agent = new https.Agent({ keepAlive: true, family: 4 } as https.AgentOptions);
-  const bot = new Bot<BotContext>(token, {
-    client: {
-      baseFetchConfig: {
-        agent: ipv4Agent,
-      },
-    },
-  });
-
-  bot.use(
-    session({
-      initial: (): SessionData => ({ pending: null }),
-    })
-  );
+export function createBot(
+  token: string,
+  db: LedgerDatabase,
+  botInfo?: BotInfo
+): Bot<BotContext> {
+  const bot = new Bot<BotContext>(token, botInfo ? { botInfo } : undefined);
 
   // Keep friend display names up to date whenever a user interacts with the bot.
   bot.use(async (ctx, next) => {
     if (ctx.from) {
-      db.updateDisplayName(ctx.from.id, getUserFirstName(ctx));
+      await db.updateDisplayName(ctx.from.id, getUserFirstName(ctx));
     }
     await next();
   });
@@ -123,9 +92,13 @@ export function createBot(token: string, db: LedgerDatabase): Bot<BotContext> {
 
   // --- Shared view renderers ---
 
-  function renderBalancesView(userId: number): { text: string; keyboard: InlineKeyboard } {
-    const friends = db.getFriends(userId);
-    const transactions = db.getAllTransactionsForUser(userId);
+  async function renderBalancesView(
+    userId: number
+  ): Promise<{ text: string; keyboard: InlineKeyboard }> {
+    const [friends, transactions] = await Promise.all([
+      db.getFriends(userId),
+      db.getAllTransactionsForUser(userId),
+    ]);
     const balances = computeAllFriendBalances(friends, transactions, userId);
 
     const keyboard = new InlineKeyboard();
@@ -141,7 +114,9 @@ export function createBot(token: string, db: LedgerDatabase): Bot<BotContext> {
       };
     }
 
-    const lines = balances.map((b) => `• ${escapeHtml(formatNetBalanceLine(b.display_name, b.net_balance))}`);
+    const lines = balances.map(
+      (b) => `• ${escapeHtml(formatNetBalanceLine(b.display_name, b.net_balance))}`
+    );
     for (const b of balances) {
       keyboard
         .text(`📜 ${b.display_name}`, `hist:${b.friend_id}`)
@@ -157,17 +132,19 @@ export function createBot(token: string, db: LedgerDatabase): Bot<BotContext> {
     };
   }
 
-  function renderHistoryView(
+  async function renderHistoryView(
     userId: number,
     friendId: number
-  ): { text: string; keyboard: InlineKeyboard } | null {
-    const friend = db.getFriend(userId, friendId);
+  ): Promise<{ text: string; keyboard: InlineKeyboard } | null> {
+    const friend = await db.getFriend(userId, friendId);
     if (!friend) return null;
 
-    const allBetween = db.getTransactionsBetween(userId, friendId);
+    const [allBetween, latestActive] = await Promise.all([
+      db.getTransactionsBetween(userId, friendId),
+      db.getLatestActiveTransaction(userId, friendId),
+    ]);
     const recent10 = allBetween.slice(0, 10);
     const netBalance = computeNetBalance(allBetween, userId, friendId);
-    const latestActive = db.getLatestActiveTransaction(userId, friendId);
 
     const mirrored = recent10.map((tx) => toMirroredTransaction(tx, userId));
     const ledgerLines =
@@ -183,7 +160,9 @@ export function createBot(token: string, db: LedgerDatabase): Bot<BotContext> {
 
     if (latestActive) {
       const cancelLabel =
-        latestActive.type === 'SETTLEMENT' ? '❌ Cancel Latest Settlement' : '❌ Cancel Latest Entry';
+        latestActive.type === 'SETTLEMENT'
+          ? '❌ Cancel Latest Settlement'
+          : '❌ Cancel Latest Entry';
       keyboard.text(cancelLabel, `cancel_tx:${friendId}:${latestActive.id}`).row();
     }
 
@@ -202,8 +181,11 @@ export function createBot(token: string, db: LedgerDatabase): Bot<BotContext> {
     return { text, keyboard };
   }
 
-  function buildSplitSelectView(userId: number, state: SplitSelectSession): { text: string; keyboard: InlineKeyboard } {
-    const friends = db.getFriends(userId);
+  async function buildSplitSelectView(
+    userId: number,
+    state: SplitSelectState
+  ): Promise<{ text: string; keyboard: InlineKeyboard }> {
+    const friends = await db.getFriends(userId);
     const selectedSet = new Set(state.selectedFriendIds);
     const splitCount = state.selectedFriendIds.length + (state.includeSelf ? 1 : 0);
 
@@ -234,8 +216,12 @@ export function createBot(token: string, db: LedgerDatabase): Bot<BotContext> {
     return { text, keyboard };
   }
 
-  function renderFriendPicker(userId: number, prefix: string, title: string): { text: string; keyboard: InlineKeyboard } | null {
-    const friends = db.getFriends(userId);
+  async function renderFriendPicker(
+    userId: number,
+    prefix: string,
+    title: string
+  ): Promise<{ text: string; keyboard: InlineKeyboard } | null> {
+    const friends = await db.getFriends(userId);
     if (friends.length === 0) return null;
 
     const keyboard = new InlineKeyboard();
@@ -251,12 +237,12 @@ export function createBot(token: string, db: LedgerDatabase): Bot<BotContext> {
     if (!ctx.from) return null;
     const userId = ctx.from.id;
     const userName = getUserFirstName(ctx);
-    const friend = db.getFriend(userId, friendId);
+    const friend = await db.getFriend(userId, friendId);
     if (!friend) {
       return 'Friend not found.';
     }
 
-    const allBetween = db.getTransactionsBetween(userId, friendId);
+    const allBetween = await db.getTransactionsBetween(userId, friendId);
     const netBalance = computeNetBalance(allBetween, userId, friendId);
 
     const settlementInput = buildSettlementInput(userId, friendId, netBalance);
@@ -264,7 +250,7 @@ export function createBot(token: string, db: LedgerDatabase): Bot<BotContext> {
       return `You and ${escapeHtml(friend.display_name)} are already settled (0 ETB).`;
     }
 
-    db.createTransaction(settlementInput);
+    await db.createTransaction(settlementInput);
     const amountText = formatEtb(settlementInput.amount);
 
     await safeNotify(
@@ -281,9 +267,9 @@ export function createBot(token: string, db: LedgerDatabase): Bot<BotContext> {
 
   bot.command('start', async (ctx) => {
     if (!ctx.from) return;
-    ctx.session.pending = null;
-
     const userId = ctx.from.id;
+    await db.setUserState(userId, null);
+
     const firstName = getUserFirstName(ctx);
     const payload = ctx.match?.trim();
     const inviteLink = buildInviteLink(ctx.me.username, userId);
@@ -291,26 +277,24 @@ export function createBot(token: string, db: LedgerDatabase): Bot<BotContext> {
     if (payload) {
       const inviterId = Number(payload);
       if (!Number.isInteger(inviterId) || inviterId <= 0) {
-        await ctx.reply(
-          'Invalid invite link. Here is your own invite link:\n' + inviteLink
-        );
+        await ctx.reply('Invalid invite link. Here is your own invite link:\n' + inviteLink);
         return;
       }
 
       if (inviterId === userId) {
-        await ctx.reply(
-          `That is your own invite link! Share it with a friend:\n${inviteLink}`
-        );
+        await ctx.reply(`That is your own invite link! Share it with a friend:\n${inviteLink}`);
         return;
       }
 
       const inviterName = await resolveInviterFirstName(bot, inviterId);
-      const { alreadyLinked } = db.linkFriends(
+      const { alreadyLinked } = await db.linkFriends(
         { id: inviterId, firstName: inviterName },
         { id: userId, firstName }
       );
 
       const kb = new InlineKeyboard()
+        .webApp('📱 Open Mini App', MINI_APP_URL)
+        .row()
         .text('📊 Balances', 'balances:refresh')
         .text('➕ Quick Add', 'add:start');
 
@@ -344,6 +328,8 @@ export function createBot(token: string, db: LedgerDatabase): Bot<BotContext> {
     }
 
     const kb = new InlineKeyboard()
+      .webApp('📱 Open Mini App', MINI_APP_URL)
+      .row()
       .text('📊 Balances', 'balances:refresh')
       .text('➕ Quick Add', 'add:start')
       .row()
@@ -362,15 +348,15 @@ export function createBot(token: string, db: LedgerDatabase): Bot<BotContext> {
 
   bot.command('balances', async (ctx) => {
     if (!ctx.from) return;
-    ctx.session.pending = null;
-    const view = renderBalancesView(ctx.from.id);
+    await db.setUserState(ctx.from.id, null);
+    const view = await renderBalancesView(ctx.from.id);
     await ctx.reply(view.text, { parse_mode: 'HTML', reply_markup: view.keyboard });
   });
 
   bot.command('add', async (ctx) => {
     if (!ctx.from) return;
-    ctx.session.pending = null;
-    const picker = renderFriendPicker(
+    await db.setUserState(ctx.from.id, null);
+    const picker = await renderFriendPicker(
       ctx.from.id,
       'add:friend',
       '<b>➕ Quick Add</b>\nPick a friend:'
@@ -384,8 +370,8 @@ export function createBot(token: string, db: LedgerDatabase): Bot<BotContext> {
 
   bot.command('history', async (ctx) => {
     if (!ctx.from) return;
-    ctx.session.pending = null;
-    const picker = renderFriendPicker(
+    await db.setUserState(ctx.from.id, null);
+    const picker = await renderFriendPicker(
       ctx.from.id,
       'hist',
       '<b>📜 History</b>\nPick a friend:'
@@ -399,15 +385,16 @@ export function createBot(token: string, db: LedgerDatabase): Bot<BotContext> {
 
   bot.command('settle', async (ctx) => {
     if (!ctx.from) return;
-    ctx.session.pending = null;
     const userId = ctx.from.id;
-    const friends = db.getFriends(userId);
+    await db.setUserState(userId, null);
+
+    const friends = await db.getFriends(userId);
     if (friends.length === 0) {
       await ctx.reply('You have no friends linked yet. Use /start to get your invite link.');
       return;
     }
 
-    const transactions = db.getAllTransactionsForUser(userId);
+    const transactions = await db.getAllTransactionsForUser(userId);
     const balances = computeAllFriendBalances(friends, transactions, userId);
     const unsettled = balances.filter((b) => b.net_balance !== 0);
 
@@ -420,7 +407,9 @@ export function createBot(token: string, db: LedgerDatabase): Bot<BotContext> {
 
     const keyboard = new InlineKeyboard();
     for (const b of unsettled) {
-      keyboard.text(formatNetBalanceLine(b.display_name, b.net_balance), `settle:pick:${b.friend_id}`).row();
+      keyboard
+        .text(formatNetBalanceLine(b.display_name, b.net_balance), `settle:pick:${b.friend_id}`)
+        .row();
     }
     keyboard.text('❌ Cancel', 'flow:cancel');
 
@@ -432,13 +421,13 @@ export function createBot(token: string, db: LedgerDatabase): Bot<BotContext> {
 
   bot.command('split', async (ctx) => {
     if (!ctx.from) return;
-    const friends = db.getFriends(ctx.from.id);
+    const friends = await db.getFriends(ctx.from.id);
     if (friends.length === 0) {
       await ctx.reply('You have no friends linked yet. Use /start to get your invite link.');
       return;
     }
 
-    ctx.session.pending = { kind: 'split_amount' };
+    await db.setUserState(ctx.from.id, { kind: 'split_amount' });
     await ctx.reply(
       '<b>💸 Group Hangout Split</b>\n' +
         'Send the total bill amount + optional tag (<code>Cafe</code>, <code>Snack</code>, <code>Ride</code>, <code>Loan</code>, <code>Other</code>) and note.\n\n' +
@@ -451,7 +440,9 @@ export function createBot(token: string, db: LedgerDatabase): Bot<BotContext> {
   });
 
   bot.command('cancel', async (ctx) => {
-    ctx.session.pending = null;
+    if (ctx.from) {
+      await db.setUserState(ctx.from.id, null);
+    }
     await ctx.reply('Cancelled current action.', {
       reply_markup: new InlineKeyboard().text('📊 Balances', 'balances:refresh'),
     });
@@ -477,7 +468,9 @@ export function createBot(token: string, db: LedgerDatabase): Bot<BotContext> {
   // --- Callback Queries ---
 
   bot.callbackQuery('flow:cancel', async (ctx) => {
-    ctx.session.pending = null;
+    if (ctx.from) {
+      await db.setUserState(ctx.from.id, null);
+    }
     await ctx.answerCallbackQuery('Cancelled');
     await ctx.editMessageText('Cancelled.', {
       reply_markup: new InlineKeyboard().text('📊 Balances', 'balances:refresh'),
@@ -503,9 +496,9 @@ export function createBot(token: string, db: LedgerDatabase): Bot<BotContext> {
 
   bot.callbackQuery('balances:refresh', async (ctx) => {
     if (!ctx.from) return;
-    ctx.session.pending = null;
+    await db.setUserState(ctx.from.id, null);
     await ctx.answerCallbackQuery();
-    const view = renderBalancesView(ctx.from.id);
+    const view = await renderBalancesView(ctx.from.id);
     await ctx.editMessageText(view.text, { parse_mode: 'HTML', reply_markup: view.keyboard }).catch(async () => {
       await ctx.reply(view.text, { parse_mode: 'HTML', reply_markup: view.keyboard });
     });
@@ -513,9 +506,13 @@ export function createBot(token: string, db: LedgerDatabase): Bot<BotContext> {
 
   bot.callbackQuery('add:start', async (ctx) => {
     if (!ctx.from) return;
-    ctx.session.pending = null;
+    await db.setUserState(ctx.from.id, null);
     await ctx.answerCallbackQuery();
-    const picker = renderFriendPicker(ctx.from.id, 'add:friend', '<b>➕ Quick Add</b>\nPick a friend:');
+    const picker = await renderFriendPicker(
+      ctx.from.id,
+      'add:friend',
+      '<b>➕ Quick Add</b>\nPick a friend:'
+    );
     if (!picker) {
       await ctx.reply('You have no friends linked yet. Use /start to get your invite link.');
       return;
@@ -528,7 +525,7 @@ export function createBot(token: string, db: LedgerDatabase): Bot<BotContext> {
   bot.callbackQuery(/^add:friend:(\d+)$/, async (ctx) => {
     if (!ctx.from) return;
     const friendId = Number(ctx.match[1]);
-    const friend = db.getFriend(ctx.from.id, friendId);
+    const friend = await db.getFriend(ctx.from.id, friendId);
     await ctx.answerCallbackQuery();
 
     if (!friend) {
@@ -558,7 +555,7 @@ export function createBot(token: string, db: LedgerDatabase): Bot<BotContext> {
     if (!ctx.from) return;
     const friendId = Number(ctx.match[1]);
     const direction = ctx.match[2] as Direction;
-    const friend = db.getFriend(ctx.from.id, friendId);
+    const friend = await db.getFriend(ctx.from.id, friendId);
     await ctx.answerCallbackQuery();
 
     if (!friend) {
@@ -566,12 +563,12 @@ export function createBot(token: string, db: LedgerDatabase): Bot<BotContext> {
       return;
     }
 
-    ctx.session.pending = {
+    await db.setUserState(ctx.from.id, {
       kind: 'quick_add',
       friendId,
       friendName: friend.display_name,
       direction,
-    };
+    });
 
     await ctx.editMessageText(
       `<b>➕ ${escapeHtml(formatDirectionAmharic(direction))}</b> with <b>${escapeHtml(friend.display_name)}</b>\n\n` +
@@ -588,7 +585,7 @@ export function createBot(token: string, db: LedgerDatabase): Bot<BotContext> {
     if (!ctx.from) return;
     const friendId = Number(ctx.match[1]);
     await ctx.answerCallbackQuery();
-    const view = renderHistoryView(ctx.from.id, friendId);
+    const view = await renderHistoryView(ctx.from.id, friendId);
     if (!view) {
       await ctx.reply('Friend not found.');
       return;
@@ -605,19 +602,19 @@ export function createBot(token: string, db: LedgerDatabase): Bot<BotContext> {
     const friendId = Number(ctx.match[1]);
     const txId = Number(ctx.match[2]);
 
-    const cancelled = db.cancelTransaction(txId, userId, friendId);
+    const cancelled = await db.cancelTransaction(txId, userId, friendId);
     if (!cancelled) {
       await ctx.answerCallbackQuery({ text: 'Already cancelled or not found.', show_alert: true });
       return;
     }
 
     await ctx.answerCallbackQuery('Marked as cancelled');
-    const view = renderHistoryView(userId, friendId);
+    const view = await renderHistoryView(userId, friendId);
     if (view) {
       await ctx.editMessageText(view.text, { parse_mode: 'HTML', reply_markup: view.keyboard });
     }
 
-    const allBetween = db.getTransactionsBetween(userId, friendId);
+    const allBetween = await db.getTransactionsBetween(userId, friendId);
     const netForFriend = computeNetBalance(allBetween, friendId, userId);
     const friendMirroredDir = mirrorDirection(cancelled, friendId);
     const cancelledDesc =
@@ -639,7 +636,7 @@ export function createBot(token: string, db: LedgerDatabase): Bot<BotContext> {
     if (!ctx.from) return;
     const userId = ctx.from.id;
     const friendId = Number(ctx.match[1]);
-    const friend = db.getFriend(userId, friendId);
+    const friend = await db.getFriend(userId, friendId);
     await ctx.answerCallbackQuery();
 
     if (!friend) {
@@ -647,15 +644,12 @@ export function createBot(token: string, db: LedgerDatabase): Bot<BotContext> {
       return;
     }
 
-    const allBetween = db.getTransactionsBetween(userId, friendId);
+    const allBetween = await db.getTransactionsBetween(userId, friendId);
     const recent10 = allBetween.slice(0, 10).map((tx) => toMirroredTransaction(tx, userId));
     const netBalance = computeNetBalance(allBetween, userId, friendId);
     const tally = formatTallyMessage(friend.display_name, recent10, netBalance);
 
-    await ctx.reply(
-      `Copy-ready Tally:\n<pre>${escapeHtml(tally)}</pre>`,
-      { parse_mode: 'HTML' }
-    );
+    await ctx.reply(`Copy-ready Tally:\n<pre>${escapeHtml(tally)}</pre>`, { parse_mode: 'HTML' });
   });
 
   bot.callbackQuery('settle:menu', async (ctx) => {
@@ -663,8 +657,10 @@ export function createBot(token: string, db: LedgerDatabase): Bot<BotContext> {
     const userId = ctx.from.id;
     await ctx.answerCallbackQuery();
 
-    const friends = db.getFriends(userId);
-    const transactions = db.getAllTransactionsForUser(userId);
+    const [friends, transactions] = await Promise.all([
+      db.getFriends(userId),
+      db.getAllTransactionsForUser(userId),
+    ]);
     const unsettled = computeAllFriendBalances(friends, transactions, userId).filter(
       (b) => b.net_balance !== 0
     );
@@ -678,7 +674,9 @@ export function createBot(token: string, db: LedgerDatabase): Bot<BotContext> {
 
     const keyboard = new InlineKeyboard();
     for (const b of unsettled) {
-      keyboard.text(formatNetBalanceLine(b.display_name, b.net_balance), `settle:pick:${b.friend_id}`).row();
+      keyboard
+        .text(formatNetBalanceLine(b.display_name, b.net_balance), `settle:pick:${b.friend_id}`)
+        .row();
     }
     keyboard.text('❌ Cancel', 'flow:cancel');
 
@@ -712,13 +710,13 @@ export function createBot(token: string, db: LedgerDatabase): Bot<BotContext> {
   bot.callbackQuery('split:start', async (ctx) => {
     if (!ctx.from) return;
     await ctx.answerCallbackQuery();
-    const friends = db.getFriends(ctx.from.id);
+    const friends = await db.getFriends(ctx.from.id);
     if (friends.length === 0) {
       await ctx.reply('You have no friends linked yet. Use /start to get your invite link.');
       return;
     }
 
-    ctx.session.pending = { kind: 'split_amount' };
+    await db.setUserState(ctx.from.id, { kind: 'split_amount' });
     await ctx.reply(
       '<b>💸 Group Hangout Split</b>\n' +
         'Send the total bill amount + optional tag (<code>Cafe</code>, <code>Snack</code>, <code>Ride</code>, <code>Loan</code>, <code>Other</code>) and note.\n\n' +
@@ -732,9 +730,12 @@ export function createBot(token: string, db: LedgerDatabase): Bot<BotContext> {
 
   bot.callbackQuery(/^split:toggle:(\d+)$/, async (ctx) => {
     if (!ctx.from) return;
-    const pending = ctx.session.pending;
+    const pending = await db.getUserState(ctx.from.id);
     if (!pending || pending.kind !== 'split_select') {
-      await ctx.answerCallbackQuery({ text: 'Split session expired. Run /split again.', show_alert: true });
+      await ctx.answerCallbackQuery({
+        text: 'Split session expired. Run /split again.',
+        show_alert: true,
+      });
       return;
     }
 
@@ -746,22 +747,27 @@ export function createBot(token: string, db: LedgerDatabase): Bot<BotContext> {
       pending.selectedFriendIds.splice(idx, 1);
     }
 
+    await db.setUserState(ctx.from.id, pending);
     await ctx.answerCallbackQuery();
-    const view = buildSplitSelectView(ctx.from.id, pending);
+    const view = await buildSplitSelectView(ctx.from.id, pending);
     await ctx.editMessageText(view.text, { parse_mode: 'HTML', reply_markup: view.keyboard });
   });
 
   bot.callbackQuery('split:toggle_self', async (ctx) => {
     if (!ctx.from) return;
-    const pending = ctx.session.pending;
+    const pending = await db.getUserState(ctx.from.id);
     if (!pending || pending.kind !== 'split_select') {
-      await ctx.answerCallbackQuery({ text: 'Split session expired. Run /split again.', show_alert: true });
+      await ctx.answerCallbackQuery({
+        text: 'Split session expired. Run /split again.',
+        show_alert: true,
+      });
       return;
     }
 
     pending.includeSelf = !pending.includeSelf;
+    await db.setUserState(ctx.from.id, pending);
     await ctx.answerCallbackQuery();
-    const view = buildSplitSelectView(ctx.from.id, pending);
+    const view = await buildSplitSelectView(ctx.from.id, pending);
     await ctx.editMessageText(view.text, { parse_mode: 'HTML', reply_markup: view.keyboard });
   });
 
@@ -769,10 +775,13 @@ export function createBot(token: string, db: LedgerDatabase): Bot<BotContext> {
     if (!ctx.from) return;
     const userId = ctx.from.id;
     const userName = getUserFirstName(ctx);
-    const pending = ctx.session.pending;
+    const pending = await db.getUserState(userId);
 
     if (!pending || pending.kind !== 'split_select') {
-      await ctx.answerCallbackQuery({ text: 'Split session expired. Run /split again.', show_alert: true });
+      await ctx.answerCallbackQuery({
+        text: 'Split session expired. Run /split again.',
+        show_alert: true,
+      });
       return;
     }
 
@@ -785,19 +794,22 @@ export function createBot(token: string, db: LedgerDatabase): Bot<BotContext> {
     const share = calculateSplitShare(pending.totalAmount, splitCount);
 
     if (share <= 0) {
-      await ctx.answerCallbackQuery({ text: 'Split share must be at least 1 ETB.', show_alert: true });
+      await ctx.answerCallbackQuery({
+        text: 'Split share must be at least 1 ETB.',
+        show_alert: true,
+      });
       return;
     }
 
-    ctx.session.pending = null;
+    await db.setUserState(userId, null);
     await ctx.answerCallbackQuery('Split saved!');
 
     const summaryLines: string[] = [];
     for (const friendId of pending.selectedFriendIds) {
-      const friend = db.getFriend(userId, friendId);
+      const friend = await db.getFriend(userId, friendId);
       if (!friend) continue;
 
-      db.createTransaction({
+      await db.createTransaction({
         from_user_id: userId,
         to_user_id: friendId,
         amount: share,
@@ -807,7 +819,7 @@ export function createBot(token: string, db: LedgerDatabase): Bot<BotContext> {
         type: 'ENTRY',
       });
 
-      const allBetween = db.getTransactionsBetween(userId, friendId);
+      const allBetween = await db.getTransactionsBetween(userId, friendId);
       const netForSender = computeNetBalance(allBetween, userId, friendId);
       const netForFriend = computeNetBalance(allBetween, friendId, userId);
 
@@ -846,11 +858,11 @@ export function createBot(token: string, db: LedgerDatabase): Bot<BotContext> {
 
   bot.on('message:text', async (ctx) => {
     if (!ctx.from) return;
-    const pending = ctx.session.pending;
-    if (!pending) return;
-
     const text = ctx.message.text.trim();
     if (text.startsWith('/')) return;
+
+    const pending = await db.getUserState(ctx.from.id);
+    if (!pending) return;
 
     if (pending.kind === 'quick_add') {
       const parsed = parseAmountTagNote(text);
@@ -869,9 +881,9 @@ export function createBot(token: string, db: LedgerDatabase): Bot<BotContext> {
       const userName = getUserFirstName(ctx);
       const { friendId, friendName, direction } = pending;
 
-      ctx.session.pending = null;
+      await db.setUserState(userId, null);
 
-      db.createTransaction({
+      await db.createTransaction({
         from_user_id: userId,
         to_user_id: friendId,
         amount: parsed.amount,
@@ -881,13 +893,18 @@ export function createBot(token: string, db: LedgerDatabase): Bot<BotContext> {
         type: 'ENTRY',
       });
 
-      const allBetween = db.getTransactionsBetween(userId, friendId);
+      const allBetween = await db.getTransactionsBetween(userId, friendId);
       const netForSender = computeNetBalance(allBetween, userId, friendId);
       const netForFriend = computeNetBalance(allBetween, friendId, userId);
 
       const senderSummary = formatEntrySummary(direction, parsed.amount, parsed.tag, parsed.note);
       const friendDirection: Direction = direction === 'BE_ENE' ? 'BE_ANTE' : 'BE_ENE';
-      const friendSummary = formatEntrySummary(friendDirection, parsed.amount, parsed.tag, parsed.note);
+      const friendSummary = formatEntrySummary(
+        friendDirection,
+        parsed.amount,
+        parsed.tag,
+        parsed.note
+      );
 
       await ctx.reply(
         `✅ Saved with <b>${escapeHtml(friendName)}</b>:\n` +
@@ -932,7 +949,7 @@ export function createBot(token: string, db: LedgerDatabase): Bot<BotContext> {
         return;
       }
 
-      const nextState: SplitSelectSession = {
+      const nextState: SplitSelectState = {
         kind: 'split_select',
         totalAmount: parsed.amount,
         tag: parsed.tag,
@@ -940,9 +957,9 @@ export function createBot(token: string, db: LedgerDatabase): Bot<BotContext> {
         selectedFriendIds: [],
         includeSelf: false,
       };
-      ctx.session.pending = nextState;
+      await db.setUserState(ctx.from.id, nextState);
 
-      const view = buildSplitSelectView(ctx.from.id, nextState);
+      const view = await buildSplitSelectView(ctx.from.id, nextState);
       await ctx.reply(view.text, { parse_mode: 'HTML', reply_markup: view.keyboard });
     }
   });
