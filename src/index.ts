@@ -490,33 +490,54 @@ async function handleAcceptInviteRequest(request: Request, env: Env): Promise<Re
   return jsonResponse({ ok: true, ...result });
 }
 
+async function routeApiRequest(request: Request, env: Env, url: URL): Promise<Response> {
+  if (url.pathname === '/api/summary') {
+    return handleSummaryRequest(request, env, url);
+  }
+
+  if (url.pathname === '/api/entries') {
+    return handleCreateEntryRequest(request, env);
+  }
+
+  if (url.pathname === '/api/splits') {
+    return handleCreateSplitRequest(request, env);
+  }
+
+  if (url.pathname === '/api/settle') {
+    return handleSettleRequest(request, env);
+  }
+
+  if (url.pathname === '/api/invites/accept') {
+    return handleAcceptInviteRequest(request, env);
+  }
+
+  const friendMatch = /^\/api\/friends\/(-?\d+)$/.exec(url.pathname);
+  if (friendMatch) {
+    return handleFriendDetailRequest(request, env, Number(friendMatch[1]));
+  }
+
+  return jsonResponse({ error: 'Not Found' }, 404);
+}
+
 export default {
   async fetch(request: Request, env: Env, _ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
 
-    if (url.pathname === '/api/summary') {
-      return handleSummaryRequest(request, env, url);
-    }
-
-    if (url.pathname === '/api/entries') {
-      return handleCreateEntryRequest(request, env);
-    }
-
-    if (url.pathname === '/api/splits') {
-      return handleCreateSplitRequest(request, env);
-    }
-
-    if (url.pathname === '/api/settle') {
-      return handleSettleRequest(request, env);
-    }
-
-    if (url.pathname === '/api/invites/accept') {
-      return handleAcceptInviteRequest(request, env);
-    }
-
-    const friendMatch = /^\/api\/friends\/(-?\d+)$/.exec(url.pathname);
-    if (friendMatch) {
-      return handleFriendDetailRequest(request, env, Number(friendMatch[1]));
+    if (url.pathname.startsWith('/api/')) {
+      try {
+        return await routeApiRequest(request, env, url);
+      } catch (err) {
+        // Return JSON (not Cloudflare's HTML error page) so the Mini App can show
+        // what failed, e.g. a missing D1 table or column after a skipped migration.
+        console.error('API error', url.pathname, err);
+        return jsonResponse(
+          {
+            error: 'Server error',
+            detail: err instanceof Error ? err.message : String(err),
+          },
+          500
+        );
+      }
     }
 
     if (request.method === 'GET' && (url.pathname === '/app' || url.pathname === '/')) {
