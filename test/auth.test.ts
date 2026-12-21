@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { extractInitData, verifyTelegramInitData } from '../src/auth';
+import { D1LedgerDb } from '../src/db';
 import worker from '../src/index';
 import { Env } from '../src/types';
 
@@ -475,5 +476,89 @@ describe('Telegram Mini App initData auth & /api/summary', () => {
     };
     assert.equal(inviteSummary.invite_linked?.linked, true);
     assert.ok(inviteSummary.balances.some((b) => b.friend_id === 777000));
+  });
+
+  it('saves payment details and sends a rate-limited reminder only to a friend who owes money', async () => {
+    const db = createSqliteBackedD1();
+    const ctx = {} as ExecutionContext;
+    const env = { BOT_TOKEN: botToken, DB: db } as Env;
+    const init = await signInitData(
+      {
+        auth_date: String(Math.floor(Date.now() / 1000)),
+        user: JSON.stringify({ id: 900, first_name: 'Sara' }),
+      },
+      botToken
+    );
+    const headers = { 'X-Telegram-Init-Data': init, 'Content-Type': 'application/json' };
+    const call = (path: string, method: string, body?: unknown) =>
+      worker.fetch(
+        new Request('https://example.com' + path, {
+          method,
+          headers,
+          body: body === undefined ? undefined : JSON.stringify(body),
+        }),
+        env,
+        ctx
+      );
+
+    const d1 = new D1LedgerDb(db);
+    await d1.linkFriends({ id: 900, firstName: 'Sara' }, { id: 901, firstName: 'Abebe' });
+
+    // Friend owes nothing yet -> 400
+    assert.equal((await call('/api/friends/901/remind', 'POST')).status, 400);
+
+    // Abebe owes Sara 300 (negative signed_amount = they owe me)
+    const entry = await call('/api/entries', 'POST', {
+      friend_id: 901,
+      friend_name: 'Abebe',
+      signed_amount: -300,
+      tag: 'Cafe',
+      note: 'Lunch',
+      client_request_id: 'r1',
+    });
+    assert.ok(entry.status === 201 || entry.status === 200, await entry.clone().text());
+
+    // No payment details yet
+    const noPay = await call('/api/friends/901/remind', 'POST');
+    assert.equal(noPay.status, 400);
+    assert.equal(((await noPay.json()) as { code?: string }).code, 'NO_PAYMENT_DETAILS');
+
+    // Validation
+    assert.equal((await call('/api/payment-details', 'PUT', { method: 'paypal', account: '0911' })).status, 400);
+    assert.equal((await call('/api/payment-details', 'PUT', { method: 'cbe', account: 'abc' })).status, 400);
+
+    const saved = await call('/api/payment-details', 'PUT', {
+      method: 'cbe',
+      account: '1000123456789',
+      account_name: 'Sara T',
+    });
+    assert.equal(saved.status, 200);
+    const got = (await (await call('/api/payment-details', 'GET')).json()) as {
+      payment_details: { method: string; account: string };
+    };
+    assert.equal(got.payment_details.method, 'cbe');
+
+    const sent: Array<{ url: string; body: { chat_id: number; text: string } }> = [];
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      sent.push({ url: String(input), body: JSON.parse(String(init?.body)) });
+      return new Response('{"ok":true}', { status: 200 });
+    }) as typeof fetch;
+    try {
+      const ok = await call('/api/friends/901/remind', 'POST');
+      assert.equal(ok.status, 200);
+      assert.equal(sent.length, 1);
+      assert.equal(sent[0].body.chat_id, 901);
+      assert.match(sent[0].body.text, /Sara/);
+      assert.match(sent[0].body.text, /300 ETB/);
+      assert.match(sent[0].body.text, /CBE: 1000123456789/);
+
+      // Second nudge within the cooldown is blocked and sends nothing
+      const again = await call('/api/friends/901/remind', 'POST');
+      assert.equal(again.status, 429);
+      assert.equal(sent.length, 1);
+    } finally {
+      globalThis.fetch = realFetch;
+    }
   });
 });

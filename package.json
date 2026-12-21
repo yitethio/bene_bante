@@ -7,7 +7,7 @@
     "dev": "wrangler dev",
     "deploy": "NODE_OPTIONS=\"--dns-result-order=ipv4first --no-network-family-autoselection\" wrangler deploy",
     "db:init": "NODE_OPTIONS=\"--dns-result-order=ipv4first --no-network-family-autoselection\" wrangler d1 execute be-ene-db --remote --file=./schema.sql",
-    "db:migrate": "NODE_OPTIONS=\"--dns-result-order=ipv4first --no-network-family-autoselection\" wrangler d1 execute be-ene-db --remote --file=./migrations/0001_add_client_request_id.sql && NODE_OPTIONS=\"--dns-result-order=ipv4first --no-network-family-autoselection\" wrangler d1 execute be-ene-db --remote --file=./migrations/0002_add_group_tx_id.sql",
+    "db:migrate": "NODE_OPTIONS=\"--dns-result-order=ipv4first --no-network-family-autoselection\" wrangler d1 execute be-ene-db --remote --file=./migrations/0001_add_client_request_id.sql && NODE_OPTIONS=\"--dns-result-order=ipv4first --no-network-family-autoselection\" wrangler d1 execute be-ene-db --remote --file=./migrations/0002_add_group_tx_id.sql && NODE_OPTIONS=\"--dns-result-order=ipv4first --no-network-family-autoselection\" wrangler d1 execute be-ene-db --remote --file=./migrations/0003_add_payment_details_and_reminders.sql",
     "db:init:local": "wrangler d1 execute be-ene-db --local --file=./schema.sql",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test test/*.test.ts"
