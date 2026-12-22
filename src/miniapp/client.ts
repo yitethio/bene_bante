@@ -18,6 +18,7 @@ export const MINI_APP_SCRIPT = String.raw`
     loaded: false,
     balances: [],
     recent: [],
+    totals: [0, 0],
     filter: null,
     friend: null,
     friendRequest: 0,
@@ -134,23 +135,12 @@ export const MINI_APP_SCRIPT = String.raw`
     toastTimer = setTimeout(() => $('toastHost').replaceChildren(), 3200);
   }
 
-  // The band shows how much of the total sits on each side.
-  function weave(id, owed, owe) {
-    const host = $(id);
-    if (!host.children.length) {
-      host.append(el('div', 'thread owed'), el('div', 'thread owe'));
-      host.getBoundingClientRect();
-    }
+  // The two orbs behind the glass grow and shrink with each side of the balance.
+  function setOrbs(owed, owe) {
     const total = owed + owe;
-    const share = total ? owed / total : 0.5;
-    const shown = share === 0 || share === 1 ? share : Math.min(0.92, Math.max(0.08, share));
-    const [left, right] = host.children;
-    left.className = 'thread' + (total ? ' owed' : '');
-    right.className = 'thread' + (total ? ' owe' : '');
-    left.style.flexGrow = String(shown);
-    right.style.flexGrow = String(1 - shown);
-    left.hidden = shown === 0;
-    right.hidden = shown === 1;
+    const size = (part) => String(total ? 0.55 + 0.6 * (part / total) : 0.8);
+    root.style.setProperty('--owed-size', size(owed));
+    root.style.setProperty('--owe-size', size(owe));
   }
 
   async function api(path, method, body) {
@@ -203,10 +193,10 @@ export const MINI_APP_SCRIPT = String.raw`
     root.setAttribute('data-theme', theme);
     if (!tg) return;
     const css = getComputedStyle(root);
-    const bg = css.getPropertyValue('--bg').trim();
-    if (supports('6.9')) tg.setHeaderColor(css.getPropertyValue('--hem').trim());
+    const bg = css.getPropertyValue('--ground').trim();
+    if (supports('6.9')) tg.setHeaderColor(bg);
     if (supports('6.1')) tg.setBackgroundColor(bg);
-    if (supports('7.10')) tg.setBottomBarColor(bg);
+    if (supports('7.10')) tg.setBottomBarColor(css.getPropertyValue('--ground-end').trim());
   }
 
   function savedTheme() {
@@ -266,6 +256,7 @@ export const MINI_APP_SCRIPT = String.raw`
     state.friend = null;
     $('friendView').hidden = true;
     $('homeView').hidden = false;
+    setOrbs(...state.totals);
     window.scrollTo(0, homeScroll);
     syncBack();
   }
@@ -300,6 +291,7 @@ export const MINI_APP_SCRIPT = String.raw`
         if (b === btn) b.setAttribute('aria-current', 'page');
         else b.removeAttribute('aria-current');
       });
+      $('dock').dataset.at = btn.dataset.tab;
       $('friendsTab').hidden = activity;
       $('activityTab').hidden = !activity;
       $('summary').hidden = activity;
@@ -344,7 +336,7 @@ export const MINI_APP_SCRIPT = String.raw`
 
   function entryMark(e) {
     const kind = entrySide(e);
-    return el('span', 'face mark', icon(kind === 'clear' ? 'check' : kind === 'owed' ? 'out' : 'in'));
+    return el('span', 'face', icon(kind === 'clear' ? 'check' : kind === 'owed' ? 'out' : 'in'));
   }
 
   function byDay(entries, makeRow) {
@@ -377,7 +369,8 @@ export const MINI_APP_SCRIPT = String.raw`
     setAmount($('netAmount'), net);
     $('owedTotal').textContent = money(owed);
     $('oweTotal').textContent = money(owe);
-    weave('homeWeave', owed, owe);
+    state.totals = [owed, owe];
+    if ($('friendView').hidden) setOrbs(owed, owe);
   }
 
   function friendRow(b) {
@@ -468,7 +461,6 @@ export const MINI_APP_SCRIPT = String.raw`
     if (!initData) {
       $('netLabel').textContent = 'Your balance';
       setAmount($('netAmount'), 0);
-      weave('homeWeave', 0, 0);
       fillLists(() => [notice('Open this in Telegram', 'Start the app from the bot to see your balances.')]);
       return;
     }
@@ -510,7 +502,7 @@ export const MINI_APP_SCRIPT = String.raw`
     $('settleBtn').hidden = kind === 'clear';
     // Friends added by name only (negative ids) have no Telegram chat to message.
     $('remindBtn').hidden = kind !== 'owed' || friendId < 0;
-    weave('friendWeave', kind === 'owed' ? 1 : 0, kind === 'owe' ? 1 : 0);
+    setOrbs(kind === 'owed' ? 1 : 0, kind === 'owe' ? 1 : 0);
   }
 
   function historyEntry(e, detail) {
@@ -738,6 +730,7 @@ export const MINI_APP_SCRIPT = String.raw`
     press($('theyPaidBtn'), entry.sign > 0);
     document.querySelectorAll('#entryAmounts .chip').forEach((c) => press(c, c.dataset.amount === $('entryAmount').value));
     document.querySelectorAll('#entryTags .chip').forEach((c) => press(c, c.dataset.tag === entry.tag));
+    $('entrySave').classList.toggle('owe', entry.sign > 0);
     $('entrySave').textContent = !who || !(amount > 0) ? 'Save'
       : entry.sign < 0 ? 'Save: ' + who + ' owes you ' + money(amount)
       : 'Save: you owe ' + who + ' ' + money(amount);

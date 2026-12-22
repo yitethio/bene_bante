@@ -24,7 +24,7 @@ function icon(name: string): string {
 function sheet(id: string, title: string, body: string, foot: string): string {
   return `
   <div id="${id}" class="scrim" hidden>
-    <section class="sheet" role="dialog" aria-modal="true" aria-labelledby="${id}Title" tabindex="-1">
+    <section class="sheet glass" role="dialog" aria-modal="true" aria-labelledby="${id}Title" tabindex="-1">
       <div class="sheet-top">
         <h3 id="${id}Title">${title}</h3>
         <button class="x" type="button" data-close aria-label="Close">${icon('close')}</button>
@@ -70,40 +70,39 @@ export function renderMiniAppHtml(): string {
   </script>
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <!-- Loaded without blocking: on a slow connection the ledger shows in the system font first. -->
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400..800&display=swap" media="print" onload="this.media='all'" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Google+Sans+Flex:wght,ROND@400..700,100&display=swap" media="print" onload="this.media='all'" />
   <style>${MINI_APP_CSS}</style>
 </head>
 <body>
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">${sprite}</svg>
 
+  <div class="sky" aria-hidden="true"><div class="sky-in"><i class="orb owed"></i><i class="orb owe"></i><i class="orb low"></i></div></div>
+
   <main id="homeView" class="page">
-    <header class="hem">
-      <div class="hem-in">
-        <div class="bar">
-          <span class="brand">Be Ene / Be Ante</span>
-          <div class="bar-actions">
-            <button id="inviteBtn" class="hem-btn" type="button">${icon('invite')}Invite</button>
-            <button id="themeBtn" class="hem-btn" type="button" aria-label="Switch light or dark">${icon('theme')}</button>
-          </div>
+    <header>
+      <div class="bar">
+        <span class="brand">Be Ene / Be Ante</span>
+        <div class="bar-actions">
+          <button id="inviteBtn" class="pill glass" type="button">${icon('invite')}Invite</button>
+          <button id="themeBtn" class="pill round glass" type="button" aria-label="Switch light or dark">${icon('theme')}</button>
         </div>
-        <div id="summary">
-          <p id="netLabel" class="hem-label">Your balance</p>
-          <div id="netAmount" class="hem-amount">&nbsp;</div>
-          <div class="sides" role="group" aria-label="Filter friends">
-            <button id="owedBtn" class="side owed" type="button" aria-pressed="false">
-              <span class="side-top"><span>Owed to you</span><span lang="am">በአንተ</span></span><b id="owedTotal">0</b>
-            </button>
-            <button id="oweBtn" class="side owe" type="button" aria-pressed="false">
-              <span class="side-top"><span>You owe</span><span lang="am">በእኔ</span></span><b id="oweTotal">0</b>
-            </button>
-          </div>
-        </div>
-        <h1 id="activityTitle" class="title" hidden>Activity</h1>
       </div>
-      <div id="homeWeave" class="weave" aria-hidden="true"></div>
+      <div id="summary" class="hero glass">
+        <p id="netLabel" class="hero-label">Your balance</p>
+        <div id="netAmount" class="hero-amount">&nbsp;</div>
+        <div class="sides" role="group" aria-label="Filter friends">
+          <button id="owedBtn" class="side owed" type="button" aria-pressed="false">
+            <span class="side-top"><span>Owed to you</span><span lang="am">በአንተ</span></span><b id="owedTotal">0</b>
+          </button>
+          <button id="oweBtn" class="side owe" type="button" aria-pressed="false">
+            <span class="side-top"><span>You owe</span><span lang="am">በእኔ</span></span><b id="oweTotal">0</b>
+          </button>
+        </div>
+      </div>
+      <h1 id="activityTitle" class="title" hidden>Activity</h1>
     </header>
 
-    <div id="friendsTab" class="body">
+    <div id="friendsTab" class="panel glass">
       <div class="head">
         <h2 id="friendsHead">Friends</h2>
         <button id="clearFilterBtn" class="link" type="button" hidden>Show all</button>
@@ -111,37 +110,36 @@ export function renderMiniAppHtml(): string {
       <input id="friendSearch" class="field" type="search" placeholder="Search friends" aria-label="Search friends" hidden />
       <div id="friendsList"></div>
     </div>
-    <div id="activityTab" class="body" hidden>
+    <div id="activityTab" class="panel glass" hidden>
       <div id="activityList"></div>
     </div>
 
-    <nav class="dock" aria-label="Main">
+    <nav id="dock" class="dock glass" aria-label="Main" data-at="friends">
       <button class="tab" type="button" data-tab="friends" aria-current="page">${icon('home')}Home</button>
-      <button id="addBtn" class="add" type="button">${icon('plus')}Add</button>
+      <button id="addBtn" class="add" type="button" aria-label="Add an entry or split a bill">${icon('plus')}</button>
       <button class="tab" type="button" data-tab="activity">${icon('list')}Activity</button>
     </nav>
   </main>
 
   <main id="friendView" class="page" hidden>
-    <header class="hem">
-      <div class="hem-in">
-        <div class="bar">
-          <div class="who">
-            <button id="backBtn" class="hem-btn back" type="button" aria-label="Back">${icon('back')}</button>
-            <h1 id="friendName" class="who-name"></h1>
-          </div>
+    <header>
+      <div class="bar">
+        <div class="who">
+          <button id="backBtn" class="pill round glass back" type="button" aria-label="Back">${icon('back')}</button>
+          <h1 id="friendName" class="who-name glass"></h1>
         </div>
-        <p id="friendLabel" class="hem-label"></p>
-        <div id="friendAmount" class="hem-amount"></div>
+      </div>
+      <div class="hero glass">
+        <p id="friendLabel" class="hero-label"></p>
+        <div id="friendAmount" class="hero-amount"></div>
         <div class="acts">
           <button id="settleBtn" class="act main" type="button">${icon('check')}Settle up</button>
           <button id="friendAddBtn" class="act" type="button">${icon('plus')}Add</button>
           <button id="remindBtn" class="act" type="button">${icon('bell')}Remind</button>
         </div>
       </div>
-      <div id="friendWeave" class="weave" aria-hidden="true"></div>
     </header>
-    <div class="body"><div id="historyList"></div></div>
+    <div class="panel glass"><div id="historyList"></div></div>
   </main>
 
   ${sheet(
@@ -157,8 +155,8 @@ export function renderMiniAppHtml(): string {
       </div>
       <span class="lab">Who paid?</span>
       <div class="dirs">
-        <button id="iPaidBtn" class="dir owed" type="button"><strong>I paid</strong><span>They owe me · <span lang="am" style="display:inline">በአንተ</span></span></button>
-        <button id="theyPaidBtn" class="dir owe" type="button"><strong>They paid</strong><span>I owe them · <span lang="am" style="display:inline">በእኔ</span></span></button>
+        <button id="iPaidBtn" class="dir owed" type="button"><strong>I paid</strong><span>They owe me · <span lang="am">በአንተ</span></span></button>
+        <button id="theyPaidBtn" class="dir owe" type="button"><strong>They paid</strong><span>I owe them · <span lang="am">በእኔ</span></span></button>
       </div>
       <label class="lab" for="entryNote">What for? <i>Optional</i></label>
       <input id="entryNote" class="field" type="text" placeholder="Coffee, lunch, taxi" />
