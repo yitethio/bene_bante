@@ -3,7 +3,7 @@ import { extractInitData, VerifiedInitData, verifyTelegramInitData } from './aut
 import { BotInfo, createBot } from './bot';
 import { D1LedgerDb } from './db';
 import { buildReminderMessage, parsePaymentDetails, REMINDER_COOLDOWN_MS } from './ledger';
-import { renderMiniAppHtml } from './miniapp';
+import { renderMiniAppHtml } from './miniapp/index';
 import { formatEntrySummary, formatEtb, KNOWN_TAGS, mirrorDirection } from './ledger';
 import { Env, SplitParticipantInput, Tag } from './types';
 

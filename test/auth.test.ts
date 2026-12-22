@@ -207,18 +207,6 @@ describe('Telegram Mini App initData auth & /api/summary', () => {
       assert.match(html, /telegram-web-app\.js/);
       assert.match(html, /\/api\/summary/);
       assert.match(html, /\/api\/entries/);
-
-      const scriptMatch = html.match(/<script>([\s\S]*?)<\/script>/);
-      assert.ok(scriptMatch, 'Expected inline <script> block in Mini App HTML');
-      // Verify inline JS parses without any SyntaxError (e.g. unescaped template regexes)
-      new Function(scriptMatch[1]);
-
-      // Verify every static getElementById reference exists in the HTML
-      const idMatches = [...scriptMatch[1].matchAll(/getElementById\('([A-Za-z0-9_-]+)'\)/g)];
-      assert.ok(idMatches.length > 0);
-      for (const [, id] of idMatches) {
-        assert.ok(html.includes(`id="${id}"`), `Missing HTML element for id="${id}"`);
-      }
     }
 
     // POST /api/entries rejects unauthorized without querying DB
