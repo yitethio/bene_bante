@@ -256,6 +256,7 @@ export const MINI_APP_SCRIPT = String.raw`
     state.friend = null;
     $('friendView').hidden = true;
     $('homeView').hidden = false;
+    $('sky').dataset.at = $('dock').dataset.at;
     setOrbs(...state.totals);
     window.scrollTo(0, homeScroll);
     syncBack();
@@ -292,6 +293,7 @@ export const MINI_APP_SCRIPT = String.raw`
         else b.removeAttribute('aria-current');
       });
       $('dock').dataset.at = btn.dataset.tab;
+      $('sky').dataset.at = btn.dataset.tab;
       $('friendsTab').hidden = activity;
       $('activityTab').hidden = !activity;
       $('summary').hidden = activity;
@@ -574,6 +576,7 @@ export const MINI_APP_SCRIPT = String.raw`
       homeScroll = window.scrollY;
       $('homeView').hidden = true;
       $('friendView').hidden = false;
+      $('sky').dataset.at = 'friend';
       window.scrollTo(0, 0);
       syncBack();
     }

@@ -95,10 +95,24 @@ h1, h2, h3, p { margin: 0; }
   background: linear-gradient(180deg, var(--ground) 30%, var(--ground-end));
 }
 .sky-in { position: relative; max-width: 520px; height: 100%; margin: 0 auto; }
-.orb { position: absolute; width: 270px; height: 270px; border-radius: 50%; transition: transform 0.9s cubic-bezier(0.3, 1.25, 0.4, 1); }
+.orb { position: absolute; width: 270px; height: 270px; border-radius: 50%; transition: transform 0.9s cubic-bezier(0.3, 1.25, 0.4, 1), translate 1.5s cubic-bezier(0.25, 1.15, 0.35, 1); }
 .orb.owed { background: var(--orb-owed); right: -58px; top: 6px; transform: scale(var(--owed-size, 0.8)); }
 .orb.owe { background: var(--orb-owe); left: -84px; top: 196px; transform: scale(var(--owe-size, 0.8)); }
 .orb.low { width: 210px; height: 210px; background: var(--orb-owed); right: -70px; bottom: -40px; opacity: 0.55; }
+
+/* Each screen has its own resting place, so the orbs drift between them and then stop.
+   Nothing loops: a moving backdrop makes every glass surface redraw its blur. */
+.sky[data-at="activity"] .owed { translate: 16px 74px; }
+.sky[data-at="activity"] .owe { translate: 26px 150px; }
+.sky[data-at="activity"] .low { translate: -60px 40px; }
+.sky[data-at="friend"] .owed { translate: -34px 22px; }
+.sky[data-at="friend"] .owe { translate: -10px 84px; }
+.sky[data-at="friend"] .low { translate: 24px -50px; }
+.orb { animation: drift-in 1.8s cubic-bezier(0.2, 1.1, 0.3, 1) backwards; }
+.orb.owed { --from: 90px -120px; }
+.orb.owe { --from: -130px 110px; }
+.orb.low { --from: 60px 130px; }
+@keyframes drift-in { from { translate: var(--from); } }
 
 /* Glass: blur what is behind, then catch light along the top edge. */
 .glass {

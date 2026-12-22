@@ -76,7 +76,7 @@ export function renderMiniAppHtml(): string {
 <body>
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">${sprite}</svg>
 
-  <div class="sky" aria-hidden="true"><div class="sky-in"><i class="orb owed"></i><i class="orb owe"></i><i class="orb low"></i></div></div>
+  <div id="sky" class="sky" data-at="friends" aria-hidden="true"><div class="sky-in"><i class="orb owed"></i><i class="orb owe"></i><i class="orb low"></i></div></div>
 
   <main id="homeView" class="page">
     <header>
