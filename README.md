@@ -90,8 +90,10 @@ src/
   bot.ts        # grammY handlers, inline keyboards, notifications (grammy/web)
   db.ts         # Async D1LedgerDb queries & stateless user_state persistence
   ledger.ts     # Pure domain logic: mirror math, net balances, parsing, formatting
+  miniapp/      # Telegram Mini App page: index.ts (markup), styles.ts (CSS), client.ts (browser code)
   types.ts      # Env binding interface & shared TypeScript domain types
 test/
   db.test.ts
   ledger.test.ts
+  miniapp.test.ts
 ```
